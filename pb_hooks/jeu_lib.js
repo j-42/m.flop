@@ -2246,6 +2246,43 @@ function pubsDesGuildes(app, guilde) {
   return pubs;
 }
 
+// ---------- Médias : image d'accueil, musique et sons, gérés dans l'administration ----------
+
+// Emplacements possibles et ce qu'ils acceptent. « unique » : un nouveau fichier remplace l'ancien.
+const MEDIAS = {
+  affiche: { nom: "Image d’accueil", genre: "image", unique: true },
+  musique: { nom: "Musique de fond", genre: "son", unique: true },
+  valider: { nom: "Son « Valider mon pari »", genre: "son", unique: false },
+};
+BORDS.forEach((b) => { MEDIAS[b] = { nom: "Sons du bord " + b, genre: "son", unique: false }; });
+const EXTENSIONS_MEDIAS = { image: /\.(png|jpe?g|webp|gif)$/i, son: /\.(mp3|ogg|wav|m4a|aac)$/i };
+
+function urlMedia(rec, fichier) {
+  return "/api/files/medias/" + rec.id + "/" + encodeURIComponent(fichier);
+}
+
+// { cle: [{ fichier, url }] } pour tous les emplacements, vides compris.
+function lireMedias(app) {
+  const sortie = {};
+  Object.keys(MEDIAS).forEach((k) => { sortie[k] = []; });
+  app.findRecordsByFilter("medias", "id != ''", "", 0, 0).forEach((r) => {
+    const k = r.getString("cle");
+    if (!sortie[k]) return;
+    (r.get("fichiers") || []).forEach((f) => {
+      const nom = String(f);
+      if (nom) sortie[k].push({ fichier: nom, url: urlMedia(r, nom) });
+    });
+  });
+  return sortie;
+}
+
+function recordMedia(app, cle) {
+  try { return app.findFirstRecordByFilter("medias", "cle = {:c}", { c: cle }); } catch (err) { /* absent */ }
+  const rec = new Record(app.findCollectionByNameOrId("medias"));
+  rec.set("cle", cle);
+  return rec;
+}
+
 function duelDepuisRecord(d) {
   return { id: d.id, lanceur: d.getString("lanceur"), adversaire: d.getString("adversaire"), pari: d.getString("pari"), cree: versISO(d.getString("created")) };
 }
@@ -2260,7 +2297,7 @@ module.exports = {
   trouver, tous, exigerAdmin, stable, recalculerPoints,
   guildeDepuisRecord, candidatDepuisRecord, duelDepuisRecord,
   NOMS_TYPES, LIENS, nombreOuNull, ajusterSomme, cotesPremierTour, cotesSecondTour, moyennesSondages, rapprocher, slug,
-  ETAPE_DES_LIENS, controlesTableau, effacerPronosDuPari, lireIgnores, ecrireIgnores, ajouterIgnore,
+  ETAPE_DES_LIENS, controlesTableau, MEDIAS, EXTENSIONS_MEDIAS, lireMedias, recordMedia, effacerPronosDuPari, lireIgnores, ecrireIgnores, ajouterIgnore,
   importerCandidats, calculerCotesParrainages, derniereCandidature, coteParrainages,
   renommerDansParis, etatTableau, lireScrutin, ecrireScrutin, donneesCandidat, contexteTableau, optionsReliees, synchroniserParis, cotesAffichees, importerSondages,
   debutJourParis, aujourdhuiParis, lireJour, enLiceA, pressentiA, premierEvenement, pointsProximite,

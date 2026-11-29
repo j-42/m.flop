@@ -739,40 +739,67 @@ routerAdd("POST", "/api/jeu/admin/guilde", (e) => {
   return e.json(200, { ok: true });
 }, $apis.requireAuth("users"));
 
-// ---------- Public : sons et musique déposés dans perso/ ----------
-// perso/sons/<bord>/*.mp3 : sons joués quand on choisit un candidat de ce bord.
-// perso/sons/valider.mp3 (ou un dossier perso/sons/valider/) : son joué quand on valide un pari.
-// perso/sons/musique.mp3 : musique de fond, allumée et coupée par le bouton son.
-routerAdd("GET", "/api/jeu/sons", (e) => {
+// ---------- Médias : image d'accueil, musique et sons ----------
+// Public : image d'accueil, musique et sons, gérés dans l'onglet Médias de l'administration.
+// Public parce que la page de connexion affiche l'image d'accueil.
+routerAdd("GET", "/api/jeu/medias", (e) => {
   const lib = require(`${__hooks}/jeu_lib.js`);
-  const base = __hooks + "/../pb_public/perso";
-  const ext = /\.(mp3|ogg|wav|m4a)$/i;
-  const lister = (dossier) => {
-    try {
-      return $os.readDir(base + "/" + dossier)
-        .filter((d) => !d.isDir() && ext.test(d.name()) && d.name().indexOf(".") !== 0)
-        .map((d) => "perso/" + dossier + "/" + d.name())
-        .sort();
-    } catch (err) {
-      return [];
-    }
-  };
-  const premier = (noms) => {
-    for (let i = 0; i < noms.length; i++) {
-      try {
-        $os.stat(base + "/" + noms[i]);
-        return "perso/" + noms[i];
-      } catch (err) { /* absent */ }
-    }
-    return null;
-  };
+  const m = lib.lireMedias($app);
+  const urls = (k) => (m[k] || []).map((x) => x.url);
   const bords = {};
-  lib.BORDS.forEach((b) => { bords[b] = lister("sons/" + b); });
-  const valider = lister("sons/valider");
-  const fichierValider = premier(["sons/valider.mp3", "sons/valider.ogg", "sons/valider.wav", "sons/valider.m4a"]);
-  if (fichierValider) valider.unshift(fichierValider);
-  return e.json(200, { bords: bords, valider: valider, musique: premier(["sons/musique.mp3", "sons/musique.ogg", "sons/musique.m4a", "musique.mp3"]) });
+  lib.BORDS.forEach((b) => { bords[b] = urls(b); });
+  return e.json(200, { affiche: urls("affiche")[0] || null, musique: urls("musique")[0] || null, valider: urls("valider"), bords: bords });
 });
+
+routerAdd("GET", "/api/jeu/admin/medias", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  return e.json(200, { medias: lib.lireMedias($app) });
+}, $apis.requireAuth("users"));
+
+// Ajout de fichiers : formulaire multipart, champs « cle » et « fichiers ».
+// Image d'accueil et musique : le nouveau fichier remplace l'ancien.
+routerAdd("POST", "/api/jeu/admin/media-ajouter", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const cle = String(e.request.formValue("cle") || "");
+  const def = lib.MEDIAS[cle];
+  if (!def) throw new BadRequestError("Emplacement inconnu.");
+  let fichiers = [];
+  try { fichiers = e.findUploadedFiles("fichiers") || []; } catch (err) { fichiers = []; }
+  if (!fichiers.length) throw new BadRequestError("Choisis au moins un fichier.");
+  const ext = lib.EXTENSIONS_MEDIAS[def.genre];
+  const refuses = fichiers.filter((f) => !ext.test(String(f.originalName || f.name || "")));
+  if (refuses.length) {
+    throw new BadRequestError(def.genre === "image"
+      ? "Image refusée : formats acceptés PNG, JPEG, WebP et GIF."
+      : "Son refusé : formats acceptés MP3, OGG, WAV, M4A et AAC.");
+  }
+  if (def.unique && fichiers.length > 1) throw new BadRequestError("Un seul fichier pour cet emplacement.");
+  const rec = lib.recordMedia($app, cle);
+  if (def.unique) rec.set("fichiers", fichiers);
+  else rec.set("fichiers+", fichiers);
+  try {
+    $app.save(rec);
+  } catch (err) {
+    throw new BadRequestError("Fichier refusé : 20 Mo au plus par fichier, 50 fichiers par emplacement, formats image (PNG, JPEG, WebP, GIF) ou son (MP3, OGG, WAV, M4A, AAC).");
+  }
+  return e.json(200, { ok: true, medias: lib.lireMedias($app) });
+}, $apis.requireAuth("users"));
+
+routerAdd("POST", "/api/jeu/admin/media-supprimer", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const b = e.requestInfo().body || {};
+  const cle = String(b.cle || "");
+  if (!lib.MEDIAS[cle]) throw new BadRequestError("Emplacement inconnu.");
+  const rec = lib.recordMedia($app, cle);
+  if (rec.id) {
+    rec.set("fichiers-", [String(b.fichier || "")]);
+    $app.save(rec);
+  }
+  return e.json(200, { ok: true, medias: lib.lireMedias($app) });
+}, $apis.requireAuth("users"));
 
 // ---------- Remise à zéro, pour les tests ----------
 

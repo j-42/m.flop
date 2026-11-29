@@ -292,10 +292,10 @@
   })();
 
   // ======================================================================
-  // Sons et musique déposés dans perso/ (liste fournie par /api/jeu/sons)
+  // Image d'accueil, sons et musique gérés dans l'onglet Médias de l'administration (liste fournie par /api/jeu/medias)
   // ======================================================================
 
-  const Banque = { bords: {}, valider: [], musique: null };
+  const Banque = { bords: {}, valider: [], musique: null, affiche: null };
   let clipEnCours = null;
   // Renvoie true si le son est pris en charge (joué, ou bruitages coupés).
   function jouerFichier(url) {
@@ -303,7 +303,7 @@
       if (!Volumes.bruitages) return true;
       if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return false;
       if (clipEnCours) clipEnCours.pause();
-      const a = new Audio(encodeURI(url));
+      const a = new Audio(url);
       a.volume = Volumes.bruitages / 100;
       clipEnCours = a;
       const lecture = a.play();
@@ -332,11 +332,14 @@
     let audio = null;
     function appliquer() {
       const v = Volumes.musique;
+      // Musique changée ou retirée dans l'administration : l'ancienne s'arrête.
+      if (audio && audio.dataset.src !== (Banque.musique || "")) { audio.pause(); audio = null; }
       if (!Banque.musique) return;
       if (!v) { if (audio) audio.pause(); return; }
       if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
       if (!audio) {
-        audio = new Audio(encodeURI(Banque.musique));
+        audio = new Audio(Banque.musique);
+        audio.dataset.src = Banque.musique;
         audio.loop = true;
       }
       // Courbe douce : les petits réglages restent discrets.
@@ -351,13 +354,24 @@
 
   async function chargerSons() {
     try {
-      const r = await api("/api/jeu/sons");
+      const r = await api("/api/jeu/medias");
       Banque.bords = r.bords || {};
       Banque.valider = r.valider || [];
       Banque.musique = r.musique || null;
-    } catch (err) { /* sans sons : les bruitages du navigateur prennent le relais */ }
+      Banque.affiche = r.affiche || null;
+    } catch (err) { /* sans médias : les bruitages du navigateur prennent le relais */ }
+    majAffiche();
     majBoutonSon();
     Musique.appliquer();
+  }
+  // L'image d'accueil arrive après le premier affichage : elle est ajoutée ou retirée sur place.
+  function majAffiche() {
+    document.querySelectorAll(".accueil-flop").forEach((sec) => {
+      const div = sec.querySelector(".affiche");
+      if (!Banque.affiche) { if (div) div.remove(); return; }
+      if (div) { div.querySelector("img").src = Banque.affiche; return; }
+      sec.insertAdjacentHTML("afterbegin", '<div class="affiche"><img data-affiche src="' + esc(Banque.affiche) + '" alt=""></div>');
+    });
   }
 
   const mouvementReduit = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -634,7 +648,7 @@
 
   function enteteAccueil() {
     return '<section class="accueil-flop">' +
-      (JEU.affiche ? '<div class="affiche"><img data-affiche src="' + esc(JEU.affiche) + '" alt=""></div>' : "") +
+      (Banque.affiche ? '<div class="affiche"><img data-affiche src="' + esc(Banque.affiche) + '" alt=""></div>' : "") +
       '<h1 class="titre-flop">' + esc(JEU.nom) + "</h1>" +
       (JEU.sousTitre ? '<p class="sous-titre-flop">' + esc(JEU.sousTitre) + "</p>" : "") +
       "</section>";
@@ -1626,15 +1640,16 @@
     }
     if (onglet === "pari") return vueEditionPari(id);
     if (onglet === "resultat") return vueResultat(id);
-    const onglets = [["paris", "Paris"], ["candidats", "Candidats"], ["guildes", "Guildes"], ["invitations", "Invitations"], ["joueurs", "Joueurs"], ["guide", "Guide"]];
+    const onglets = [["paris", "Paris"], ["candidats", "Candidats"], ["guildes", "Guildes"], ["medias", "Médias"], ["invitations", "Invitations"], ["joueurs", "Joueurs"], ["guide", "Guide"]];
 
     let html = '<a class="retour" href="#/profil">' + ICONES.retour + "Profil</a><h1>Administration</h1>" +
       '<nav class="onglets" aria-label="Administration">' + onglets.map((o) => '<a href="#/admin/' + o[0] + '"' + (o[0] === onglet ? ' aria-current="page"' : "") + ">" + o[1] + "</a>").join("") + "</nav>";
     // L'onglet choisi s'affiche tout de suite, avant la réponse du serveur.
-    if ((onglet === "candidats" && !S.tableauFrais) || onglet === "invitations" || onglet === "joueurs" || onglet === "guildes" || onglet === "guide") rendre(html + '<p class="chargement">Chargement…</p>');
+    if ((onglet === "candidats" && !S.tableauFrais) || onglet === "invitations" || onglet === "joueurs" || onglet === "guildes" || onglet === "medias" || onglet === "guide") rendre(html + '<p class="chargement">Chargement…</p>');
     let corps;
     if (onglet === "candidats") corps = await adminTableau();
     else if (onglet === "guildes") corps = await adminGuildes();
+    else if (onglet === "medias") corps = await adminMedias();
     else if (onglet === "guide") corps = await adminGuide();
     else if (onglet === "invitations") corps = await adminInvitations();
     else if (onglet === "joueurs") corps = await adminJoueurs(e);
@@ -2575,6 +2590,34 @@
       ).join("");
   }
 
+  // ---------- Médias : image d'accueil, musique et sons ----------
+  async function adminMedias() {
+    const m = (await api("/api/jeu/admin/medias")).medias;
+    const SONS = "audio/mpeg,audio/ogg,audio/wav,audio/mp4,audio/x-m4a,audio/aac,.mp3,.ogg,.wav,.m4a,.aac";
+    const IMAGES = "image/png,image/jpeg,image/webp,image/gif";
+    const carte = (cle, titre, aide, image, unique) => {
+      const liste = m[cle] || [];
+      const nom = (f) => f.fichier.replace(/_[a-z0-9]{10}(\.[a-z0-9]+)$/i, "$1");
+      return '<div class="carte carte-media" data-media="' + esc(cle) + '"><h3>' + esc(titre) + "</h3>" +
+        (aide ? '<p class="petit discret">' + aide + "</p>" : "") +
+        (liste.length
+          ? (image
+            ? '<div class="galerie-pubs">' + liste.map((f) => '<figure><img src="' + esc(f.url) + '" alt="" loading="lazy"><figcaption><button type="button" class="bouton-lien" data-action="media-supprimer" data-fichier="' + esc(f.fichier) + '">Supprimer</button></figcaption></figure>').join("") + "</div>"
+            : '<ul class="liste-medias">' + liste.map((f) => '<li><span class="petit">' + esc(nom(f)) + '</span><audio controls preload="none" src="' + esc(f.url) + '"></audio>' +
+              '<button type="button" class="bouton-lien" data-action="media-supprimer" data-fichier="' + esc(f.fichier) + '">Supprimer</button></li>').join("") + "</ul>")
+          : '<p class="petit">Aucun fichier.</p>') +
+        '<div class="ligne"><input type="file" accept="' + (image ? IMAGES : SONS) + '"' + (unique ? "" : " multiple") + ' data-media-fichiers aria-label="Fichiers à ajouter : ' + esc(titre) + '">' +
+        '<button type="button" class="bouton bouton-petit" data-action="media-ajouter">' + (unique && liste.length ? "Remplacer" : "Ajouter") + "</button></div></div>";
+    };
+    return '<p class="discret">Les fichiers sont gardés dans la base du jeu et servis aux joueurs tout de suite, sans reconstruire l’image Docker. Un joueur déjà connecté les reçoit en rechargeant la page. ' +
+      "Sons : MP3, OGG, WAV, M4A ou AAC. Images : PNG, JPEG, WebP ou GIF. 20 Mo au plus par fichier, 50 fichiers par emplacement. Utilise des fichiers libres de droits ou faits par toi.</p>" +
+      carte("affiche", "Image d’accueil", "Affichée en haut de l’accueil et de la page de connexion. Format conseillé : portrait, environ 900 × 1100 pixels, moins de 500 Ko. Un nouveau fichier remplace l’ancien. Sans fichier, l’accueil s’affiche sans image.", true, true) +
+      carte("musique", "Musique de fond", "Jouée en boucle, à faible volume par défaut ; chaque joueur règle son volume avec le bouton haut-parleur. Elle démarre au premier clic sur la page. Un nouveau fichier remplace l’ancien.", false, true) +
+      carte("valider", "Son « Valider mon pari »", "Un fichier tiré au hasard à chaque validation. Sans fichier : le bruit de tampon habituel.", false, false) +
+      '<h2>Sons des bords politiques</h2><p class="discret petit">Quand un joueur choisit un candidat (bulletin, oui ou non, classement, menu de « Mon vote »), le jeu joue un fichier tiré au hasard parmi ceux du bord de ce candidat. Le bord se règle dans le tableau des candidats. Sans fichier, ou candidat sans bord : le petit « pop » habituel. Durée conseillée : une à deux secondes, volumes harmonisés entre fichiers.</p>' +
+      Object.keys(BORDS).map((b) => carte(b, BORDS[b], "", false, false)).join("");
+  }
+
   // ---------- Guide d'administration : le fichier guide-admin.md, mis en page ----------
   async function adminGuide() {
     let texte = "";
@@ -2943,6 +2986,31 @@
       await chargerEtat(true);
       notifier(pluriel(champ.files.length, "pub ajoutée", "pubs ajoutées") + ".");
       vueAdmin("guildes");
+    },
+    "media-ajouter": async (el) => {
+      const carte = el.closest("[data-media]");
+      const champ = carte.querySelector("[data-media-fichiers]");
+      if (!champ.files.length) throw new Error("Choisis d’abord un ou plusieurs fichiers.");
+      const donnees = new FormData();
+      donnees.append("cle", carte.dataset.media);
+      Array.prototype.forEach.call(champ.files, (f) => donnees.append("fichiers", f));
+      el.disabled = true;
+      try {
+        await api("/api/jeu/admin/media-ajouter", { method: "POST", body: donnees });
+      } finally {
+        el.disabled = false;
+      }
+      notifier(pluriel(champ.files.length, "fichier ajouté", "fichiers ajoutés") + ".");
+      await chargerSons();
+      vueAdmin("medias");
+    },
+    "media-supprimer": async (el) => {
+      if (!confirm("Supprimer ce fichier ?")) return;
+      const carte = el.closest("[data-media]");
+      await api("/api/jeu/admin/media-supprimer", { method: "POST", body: { cle: carte.dataset.media, fichier: el.dataset.fichier } });
+      notifier("Fichier supprimé.");
+      await chargerSons();
+      vueAdmin("medias");
     },
     "guilde-pub-supprimer": async (el) => {
       if (!confirm("Supprimer cette pub ?")) return;

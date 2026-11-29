@@ -8,7 +8,7 @@ Il existe deux comptes d'administration, qui n'ont pas le même rôle.
 
 | Compte | Où | À quoi il sert |
 |---|---|---|
-| Admin du jeu | Dans l'application : Profil, puis Administration | Paris, cotes, candidats, résultats, guildes et pubs, invitations, joueurs |
+| Admin du jeu | Dans l'application : Profil, puis Administration | Paris, cotes, candidats, résultats, guildes et pubs, médias, invitations, joueurs |
 | Superutilisateur PocketBase | Tableau de bord, adresse `/_/` | Mots de passe oubliés, suppression de comptes, sauvegardes, réglages techniques |
 
 Le tableau de bord `/_/` montre tous les pronos, y compris ceux des paris encore ouverts. Le code du jeu ne peut pas l'empêcher. Si l'admin du jeu joue aussi, il vaut mieux qu'il n'ouvre pas les collections `pronos` et `historique` avant les clôtures.
@@ -20,6 +20,7 @@ Le tableau de bord `/_/` montre tous les pronos, y compris ceux des paris encore
 | Paris | La liste de tous les paris, avec leur état. Boutons Modifier, Clore et Résultat. Création d'un nouveau pari |
 | Candidats | Le tableau unique des candidats : statuts, dates de déclaration et de retrait, ralliements, parrainages, sondages et résultats des deux tours. Les cases d'avancement du scrutin. Les contrôles. Les imports |
 | Guildes | Nom et couleur de chaque guilde, et ses fausses pubs |
+| Médias | Image d'accueil, musique de fond, son « Valider mon pari » et sons des bords politiques |
 | Invitations | Les codes d'invitation, à usage unique ou de groupe |
 | Joueurs | La liste des joueurs, leur guilde et leur rôle |
 | Guide | Ce guide |
@@ -283,6 +284,19 @@ Le coefficient du pari multiplie le total. Le vainqueur d'un duel reçoit 20 poi
 Dans l'onglet **Guildes**, chaque guilde a un nom, une couleur et jusqu'à 30 images : PNG, JPEG, WebP ou GIF animé, de 5 Mo au plus chacune. Une seule pub s'affiche par page, sur toutes les pages des joueurs : accueil, page d'un pari, classement, calendrier, règles, profil. Pas sur l'administration, et pas de fenêtre surgissante. Sur l'accueil, elle se place dans la liste des paris, après le 3e ; ailleurs, avant le premier intertitre, ou en bas de la page. Elle est tirée au hasard parmi les pubs de la guilde du joueur, reste la même tant qu'il ne change pas de page, et change à chaque nouvelle page quand la guilde en a plusieurs.
 
 Chaque joueur ne voit que les pubs de sa propre guilde, tirées au hasard. Une guilde sans pub n'en affiche aucune. Le changement de guilde d'un joueur se fait dans l'onglet **Joueurs**.
+
+## Médias
+
+Dans l'onglet **Médias**, chaque emplacement a ses fichiers, avec un lecteur pour écouter chaque son et un bouton **Supprimer**.
+
+| Emplacement | Fichiers | Usage |
+|---|---|---|
+| Image d'accueil | Une image, remplacée par la suivante | En haut de l'accueil et de la page de connexion |
+| Musique de fond | Un son, remplacé par le suivant | En boucle, à faible volume par défaut, à partir du premier clic |
+| Son « Valider mon pari » | Plusieurs, tirés au hasard | À chaque validation d'un pari. Sans fichier : le bruit de tampon |
+| Un emplacement par bord politique | Plusieurs, tirés au hasard | Quand un joueur choisit un candidat de ce bord. Sans fichier, ou candidat sans bord : le petit « pop » |
+
+Formats : MP3, OGG, WAV, M4A ou AAC pour les sons ; PNG, JPEG, WebP ou GIF pour l'image. 20 Mo au plus par fichier, 50 fichiers par emplacement. Les fichiers sont gardés dans la base du jeu, comme les pubs : ils sont pris en compte tout de suite, sans reconstruire l'image Docker, et font partie des sauvegardes. Un joueur déjà sur le site les reçoit en rechargeant la page.
 
 ## Les trophées
 

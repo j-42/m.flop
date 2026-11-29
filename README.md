@@ -107,12 +107,12 @@ Côté application :
 
 | Quoi | Où | Prise en compte |
 |---|---|---|
-| Image d’accueil | `perso/affiche.jpg` | Après reconstruction de l’image |
-| Musique de fond, sons par bord politique, son « Valider » | Dossier `perso/sons/`, voir [Sons et musique](#sons-et-musique) | Après reconstruction de l’image |
-| Nom, sous-titre, grades, calendrier, sons par défaut | `pb_public/config.js` | Après reconstruction de l’image |
+| Image d’accueil, musique de fond, sons par bord politique, son « Valider » | Dans le jeu, Administration, onglet **Médias**, voir [Sons et musique](#sons-et-musique) | Immédiate (les joueurs rechargent la page) |
+| Fausses pubs | Dans le jeu, Administration, onglet **Guildes** | Immédiate |
+| Nom, sous-titre, grades, calendrier | `pb_public/config.js` | Après reconstruction de l’image |
 | Guildes, candidats, intentions de vote, paris, résultats | Dans le jeu, Profil puis Administration | Immédiate |
 
-Sans fichier `perso/affiche.jpg`, l’accueil s’affiche sans image.
+Les médias et les pubs sont gardés dans la base du jeu (volume Docker), comme les comptes et les paris : ils sont inclus dans les sauvegardes de `pb_data` et ne dépendent pas de l’image. Le dossier `_perso/` du dépôt n’est pas utilisé par l’application.
 
 ## Administrer le jeu
 
@@ -185,55 +185,32 @@ Les règles complètes, côté joueur, sont dans la page **Règles** de l’appl
 
 ### Sons et musique
 
-Les fichiers son ne sont pas fournis : ils se déposent dans le dossier `perso/`. Utiliser des sons libres de droits ou faits soi-même.
+Tout se gère dans l’administration, onglet **Médias**. Les fichiers ne sont pas fournis : utiliser des sons et des images libres de droits ou faits soi-même. Formats : MP3, OGG, WAV, M4A ou AAC pour les sons ; PNG, JPEG, WebP ou GIF pour l’image. 20 Mo au plus par fichier, 50 fichiers par emplacement.
 
-```
-perso/
-  sons/
-    musique.mp3               musique de fond, en boucle
-    extreme_gauche/           un dossier par bord politique
-    gauche/
-    ecolo/
-    centre/
-    droite/
-      cloche.mp3
-      Vive la France 2.mp3
-      applaudissements.ogg
-    extreme_droite/
-    autre/
-    valider/                  sons du bouton « Valider mon pari »
-      valider.mp3
-```
+**Image d’accueil.** Affichée en haut de l’accueil et de la page de connexion. Une seule : un nouveau fichier remplace l’ancien. Sans image, l’accueil s’affiche sans.
 
-Les fichiers `.gitkeep` des dossiers servent à les garder dans Git quand ils sont vides ; le jeu les ignore.
+**Sons par bord.** Un emplacement par bord politique : extrême gauche, gauche, écologiste, centre, droite, extrême droite, autre. Quand un joueur choisit un candidat (bulletin, oui ou non, classement, menu de « Mon vote »), le jeu joue un fichier tiré au hasard parmi ceux du bord de ce candidat, réglé dans le tableau des candidats. Le tirage est refait à chaque clic ; un nouveau son coupe le précédent. Durée conseillée : une à deux secondes. Sans fichier, ou candidat sans bord : le petit « pop » habituel.
 
-**Sons par bord.** Quand un joueur choisit un candidat (bulletin, oui ou non, classement, menu de « Mon vote »), le jeu lit le bord de ce candidat dans le tableau des candidats et joue un fichier tiré au hasard dans le dossier de ce bord. Le tirage est refait à chaque clic. Si un nouveau son part avant la fin du précédent, le précédent s’arrête.
+**Son « Valider mon pari ».** Un fichier tiré au hasard à chaque validation. Sans fichier : le bruit de tampon habituel.
 
-- Autant de fichiers que voulu par dossier, noms libres, espaces et accents compris.
-- Formats acceptés : `.mp3`, `.ogg`, `.wav`, `.m4a`. Les autres fichiers sont ignorés, de même que les fichiers dont le nom commence par un point et les sous-dossiers.
-- Durée conseillée : une à deux secondes, pour ne pas gêner quand on enchaîne les clics. Il n’y a pas de limite technique.
-- Dossier vide ou absent, ou candidat sans bord : le petit « pop » habituel.
-
-**Son « Valider mon pari ».** Les fichiers du dossier `perso/sons/valider/`, tirés au hasard s’il y en a plusieurs. Un fichier `perso/sons/valider.mp3` placé directement dans `sons/` est aussi accepté. Sans fichier : le bruit de tampon habituel.
-
-**Musique de fond.** `perso/sons/musique.mp3` (ou `musique.ogg`, `musique.m4a`), jouée en boucle, à faible volume par défaut. Les navigateurs n’autorisent le son qu’après une première action sur la page : la musique démarre au premier clic.
+**Musique de fond.** Une seule, jouée en boucle, à faible volume par défaut. Les navigateurs n’autorisent le son qu’après une première action sur la page : la musique démarre au premier clic.
 
 **Volumes.** Le bouton en forme de haut-parleur, en haut de l’écran, ouvre deux curseurs : volume de la musique (25 par défaut, discret) et volume des bruitages (70 par défaut), de 0 à 100. À 0, c’est coupé. Les bruitages regroupent les sons des bords, le son « Valider » et les sons fabriqués par le navigateur. Chaque joueur règle les siens ; ils sont gardés dans son navigateur. Sans fichier de musique, le curseur de la musique est grisé.
 
-**Prise en compte.** À l’ouverture du site, le serveur lit le contenu de ces dossiers et envoie la liste des fichiers au navigateur. Les fichiers sont copiés dans l’image Docker à la construction. Après chaque ajout ou suppression :
-
-1. reconstruire l’image : `docker compose up -d --build` ;
-2. chaque joueur recharge la page.
+**Prise en compte.** Immédiate côté serveur, sans reconstruire l’image. Un joueur déjà sur le site reçoit les changements en rechargeant la page.
 
 ## Structure du dépôt
 
 ```
 Dockerfile            Image : PocketBase vérifié + code du jeu
 docker-compose.yml    Service, volume de données, durcissement
-pb_migrations/        Création de la base, puis évolutions (tableau des candidats)
+pb_migrations/        Création de la base, puis évolutions numérotées
 pb_hooks/             Règles du jeu côté serveur (points, secret, duels, trophées, admin)
 pb_public/            Interface web (HTML, CSS, JavaScript sans compilation)
-perso/                Image d’accueil
+_perso/               Archive personnelle, non utilisée par l’application
+tests/                Scénario de test des routes (voir tests/LISEZMOI.md)
+NOTES-TECHNIQUES.md   Architecture, modèle de données, routes, logique
+AGENTS.md, CLAUDE.md  Consignes pour intervenir sur le dépôt
 ```
 
 ## Dépannage

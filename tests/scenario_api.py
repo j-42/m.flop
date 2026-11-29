@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Scénario de test de bout en bout des routes du jeu.
+
+À lancer UNIQUEMENT sur une instance locale vierge (base vide) : le script crée des comptes,
+un pari, des paris de joueurs, puis fait une remise à zéro. Il refuse de tourner si un compte existe déjà.
+
+Python 3, bibliothèque standard seulement. Voir tests/LISEZMOI.md.
+"""
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+BASE = os.environ.get("FLOP_URL", "http://127.0.0.1:8090").rstrip("/")
+MDP = os.environ.get("FLOP_MDP_TEST", "motdepasse-de-test")
+OUVREUR = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+ECHECS = []
+
+
+def appel(methode, chemin, corps=None, jeton=None):
+    donnees = json.dumps(corps).encode() if corps is not None else None
+    entetes = {"Content-Type": "application/json"}
+    if jeton:
+        entetes["Authorization"] = jeton
+    req = urllib.request.Request(BASE + chemin, data=donnees, method=methode, headers=entetes)
+    try:
+        with OUVREUR.open(req, timeout=120) as r:
+            return r.status, json.loads(r.read() or b"null")
+    except urllib.error.HTTPError as err:
+        return err.code, json.loads(err.read() or b"{}")
+
+
+def verifier(nom, condition, detail=""):
+    print(("OK    " if condition else "ECHEC ") + nom + ("" if condition else "  " + str(detail)[:300]))
+    if not condition:
+        ECHECS.append(nom)
+
+
+def connexion(email):
+    code, r = appel("POST", "/api/collections/users/auth-with-password", {"identity": email, "password": MDP})
+    if code != 200:
+        sys.exit("Connexion impossible pour " + email + " : " + str(r))
+    return r["token"]
+
+
+def iso(dt):
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def main():
+    code, acc = appel("GET", "/api/jeu/accueil")
+    if code != 200:
+        sys.exit("Serveur injoignable sur " + BASE)
+    if not acc.get("premierCompte"):
+        sys.exit("La base contient déjà des comptes : ce script ne tourne que sur une instance vierge.")
+    guilde = acc["guildes"][0]["id"]
+
+    # Comptes : le premier inscrit devient admin, les suivants ont besoin d'un code d'invitation.
+    code, r = appel("POST", "/api/jeu/inscription", {"email": "admin@test.local", "pseudo": "Admin test", "motDePasse": MDP, "guilde": guilde})
+    verifier("premier compte = admin", code == 200 and r.get("admin") is True, r)
+    ta = connexion("admin@test.local")
+    code, r = appel("POST", "/api/jeu/admin/invitation", {"utilisations_max": 1, "note": "test"}, ta)
+    verifier("création d'invitation", code == 200 and r.get("code"), r)
+    invitation = r.get("code")
+    code, r = appel("POST", "/api/jeu/inscription", {"email": "joueur@test.local", "pseudo": "Joueur test", "motDePasse": MDP, "guilde": guilde, "code": invitation})
+    verifier("inscription avec invitation", code == 200 and r.get("admin") is False, r)
+    code, r = appel("POST", "/api/jeu/inscription", {"email": "autre@test.local", "pseudo": "Autre test", "motDePasse": MDP, "guilde": guilde, "code": invitation})
+    verifier("invitation épuisée refusée", code == 400, r)
+    tj = connexion("joueur@test.local")
+
+    # Un joueur n'a pas accès à l'admin.
+    code, r = appel("GET", "/api/jeu/admin/tableau", jeton=tj)
+    verifier("admin interdit aux joueurs", code in (401, 403), r)
+
+    # Pari non relié, ouvert maintenant.
+    maintenant = datetime.now(timezone.utc)
+    pari = {
+        "titre": "Pari de test", "description": "", "type": "choix", "phase": "campagne",
+        "ouverture": iso(maintenant - timedelta(minutes=5)), "cloture": iso(maintenant + timedelta(hours=1)),
+        "coef": 1, "statut": "publie", "config": {},
+        "options": [{"id": "x_a", "label": "A", "pct": 40}, {"id": "x_b", "label": "B", "pct": 60}],
+    }
+    code, r = appel("POST", "/api/jeu/admin/pari", pari, ta)
+    verifier("création d'un pari", code == 200 and r.get("id"), r)
+    pid = r.get("id")
+
+    code, r = appel("POST", "/api/jeu/parier", {"pari": pid, "reponse": {"option": "x_b"}}, tj)
+    verifier("pari d'un joueur", code == 200, r)
+    code, r = appel("POST", "/api/jeu/parier", {"pari": pid, "reponse": {"option": "x_a"}}, tj)
+    verifier("changement d'avis", code == 200, r)
+    code, r = appel("POST", "/api/jeu/parier", {"pari": pid, "reponse": {"option": "x_inconnu"}}, tj)
+    verifier("réponse hors liste refusée", code == 400, r)
+
+    code, r = appel("POST", "/api/jeu/admin/resoudre", {"pari": pid, "resultat": {"option": "x_a"}}, ta)
+    verifier("résultat refusé avant la clôture", code == 400, r)
+    code, r = appel("POST", "/api/jeu/admin/clore", {"pari": pid}, ta)
+    verifier("clôture anticipée", code == 200, r)
+    time.sleep(1)
+    code, r = appel("POST", "/api/jeu/parier", {"pari": pid, "reponse": {"option": "x_b"}}, tj)
+    verifier("pari refusé après clôture", code == 400, r)
+    code, r = appel("POST", "/api/jeu/admin/resoudre", {"pari": pid, "resultat": {"option": "x_a"}}, ta)
+    verifier("saisie du résultat", code == 200, r)
+
+    code, e = appel("GET", "/api/jeu/etat", jeton=tj)
+    p = next((x for x in e.get("paris", []) if x["id"] == pid), None)
+    pts = p and p.get("monProno") and p["monProno"]["points"]
+    verifier("points : 1000 / 40 % = 25", pts == 25, pts)
+
+    # Nettoyage des tests.
+    code, r = appel("POST", "/api/jeu/admin/supprimer-pari", {"pari": pid}, ta)
+    verifier("suppression refusée sans confirmation", code == 400, r)
+    code, r = appel("POST", "/api/jeu/admin/effacer-pronos", {"pari": pid}, ta)
+    verifier("effacer les paris des joueurs", code == 200 and r.get("pronos") == 1, r)
+    code, e = appel("GET", "/api/jeu/etat", jeton=ta)
+    p = next((x for x in e.get("paris", []) if x["id"] == pid), None)
+    verifier("pari revenu en brouillon, vierge", p and p["statut"] == "brouillon" and p["nbParieurs"] == 0 and not p.get("resultat"), p)
+    code, r = appel("POST", "/api/jeu/admin/remise-a-zero", {"confirmation": "non"}, ta)
+    verifier("remise à zéro refusée sans EFFACER", code == 400, r)
+    code, r = appel("POST", "/api/jeu/admin/remise-a-zero", {"confirmation": "EFFACER"}, ta)
+    verifier("remise à zéro", code == 200, r)
+    code, r = appel("POST", "/api/jeu/admin/supprimer-pari", {"pari": pid, "forcer": True}, ta)
+    verifier("suppression du pari", code == 200, r)
+
+    # Tableau des candidats : lecture et enregistrement sans changement.
+    code, t = appel("GET", "/api/jeu/admin/tableau", jeton=ta)
+    verifier("lecture du tableau", code == 200 and "candidats" in t, t)
+    code, r = appel("POST", "/api/jeu/admin/tableau", {"candidats": t.get("candidats", []), "supprimes": [], "scrutin": t.get("scrutin", {})}, ta)
+    verifier("enregistrement du tableau", code == 200 and r.get("ok") is not False, r)
+    s = dict(t.get("scrutin", {}))
+    s["resultats_t2"] = True
+    code, r = appel("POST", "/api/jeu/admin/tableau", {"candidats": t.get("candidats", []), "supprimes": [], "scrutin": s}, ta)
+    verifier("contrôle : 2nd tour coché sans 1er tour refusé", r.get("ok") is False and r.get("erreurs"), r)
+
+    # Médias : liste publique, emplacement inconnu refusé.
+    code, r = appel("GET", "/api/jeu/medias")
+    verifier("liste publique des médias", code == 200 and "bords" in r and "musique" in r and "affiche" in r, r)
+    code, r = appel("POST", "/api/jeu/admin/media-supprimer", {"cle": "inconnu", "fichier": "x"}, ta)
+    verifier("emplacement de média inconnu refusé", code == 400, r)
+
+    print()
+    print("%d échec(s)" % len(ECHECS) if ECHECS else "Tout est OK.")
+    sys.exit(1 if ECHECS else 0)
+
+
+if __name__ == "__main__":
+    main()

@@ -1394,3 +1394,11 @@ input[type="color"] { width: 3.5rem; height: 2.75rem; padding: .125rem; border: 
   .defile-tableau { max-height: calc(100vh - 27rem); max-height: calc(100dvh - 27rem); min-height: 14rem; }
   .defile-tableau .tableau-candidats input[data-tab="nom"] { min-width: 8.5rem; }
 }
+
+/* Onglet Médias */
+.carte-media h3 { margin-top: 0; }
+.carte-media + h2 { margin-top: 2rem; }
+.liste-medias { list-style: none; padding: 0; margin: .75rem 0; display: grid; gap: .5rem; }
+.liste-medias li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.liste-medias li span { min-width: 10rem; overflow-wrap: anywhere; }
+.liste-medias audio { height: 2.25rem; max-width: 100%; }

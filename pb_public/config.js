@@ -6,13 +6,7 @@ window.JEU = {
   nom: "Monsieur Flop",
   sousTitre: "Politiques et manigances",
 
-  // Image affichée en haut de l’accueil : dépose ton image dans le dossier perso,
-  // sous le nom affiche.jpg. Laisse "" pour ne pas afficher d’image.
-  affiche: "perso/affiche.jpg",
-
-  // Musique de fond : dépose perso/sons/musique.mp3. Chaque joueur règle le volume de la musique
-  // (coupée par défaut) et celui des bruitages avec le bouton de l'en-tête ; ses réglages sont mémorisés.
-  // Sons par bord politique : dépose des fichiers courts dans perso/sons/<bord>/ (voir perso/LISEZMOI.txt).
+  // L'image d'accueil, la musique de fond et les sons se gèrent dans l'administration, onglet Médias.
 
   // Les grades de la carrière politique : nom, points nécessaires, icône.
   grades: [

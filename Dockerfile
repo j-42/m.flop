@@ -35,7 +35,6 @@ COPY --from=pocketbase /pb/pocketbase /pb/pocketbase
 COPY pb_migrations /pb/pb_migrations
 COPY pb_hooks /pb/pb_hooks
 COPY pb_public /pb/pb_public
-COPY perso /pb/pb_public/perso
 
 # pb_data contient la base, les comptes, les paris et les sauvegardes : c'est le seul dossier à conserver.
 RUN mkdir -p /pb/pb_data && chown -R flop:flop /pb/pb_data
