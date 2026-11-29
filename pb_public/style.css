@@ -1288,7 +1288,6 @@ input[type="color"] { width: 3.5rem; height: 2.75rem; padding: .125rem; border: 
   text-align: center;
 }
 .pub-guilde img { display: block; max-width: 100%; max-height: 18rem; margin: 0 auto; border-radius: var(--rayon-petit); }
-.pub-guilde figcaption { margin-top: .5rem; font-size: .8125rem; color: var(--ardoise); }
 .pub-mention {
   position: absolute;
   top: .5rem;
@@ -1302,8 +1301,6 @@ input[type="color"] { width: 3.5rem; height: 2.75rem; padding: .125rem; border: 
   letter-spacing: .04em;
   text-transform: uppercase;
 }
-.pub-fenetre .carte { display: grid; gap: 1rem; justify-items: center; max-width: min(28rem, 92vw); }
-.pub-fenetre .pub-guilde { border: 0; padding: 0; }
 
 .guide-admin h2 { margin-top: 2rem; }
 .guide-admin h3 { margin-top: 1.5rem; }

@@ -564,10 +564,14 @@
       html += '<div class="message message-info">Première visite ? <a href="#/regles">Les règles</a> expliquent comment les points sont calculés, et <a href="#/calendrier">le calendrier</a> montre quand chaque pari ouvre.</div>';
     }
 
-    // Une fausse pub s'intercale tous les quatre paris.
-    const pubs = melanger((e.pubs || []).slice());
-    let numPub = 0;
-    const avecPubs = (items) => items.map((x, i) => x + ((i + 1) % 4 === 0 && pubs.length ? cartePub(pubs[numPub++ % pubs.length], true) : "")).join("");
+    // Une seule fausse pub par page, tirée au hasard : après le 3e pari de la liste,
+    // ou après le dernier s'il y en a moins.
+    const pubs = e.pubs || [];
+    const pub = pubs.length ? pubs[Math.floor(Math.random() * pubs.length)] : null;
+    const totalParis = groupes.ouvert.length + groupes.a_venir.length + groupes.clos.length + groupes.resolu.length + groupes.brouillon.length;
+    const placePub = Math.min(3, totalParis);
+    let vus = 0;
+    const avecPubs = (items) => items.map((x) => { vus++; return x + (pub && vus === placePub ? cartePub(pub) : ""); }).join("");
     const section = (titre, liste, sousTitre) => {
       if (!liste.length) return "";
       return '<div class="section-titre"><h2>' + titre + "</h2>" + (sousTitre ? "<span>" + sousTitre + "</span>" : "") + "</div>" +
@@ -586,42 +590,12 @@
     if (cl) html += '<div class="section-titre"><h2>Tes trophées</h2><span>Provisoires jusqu’au second tour</span></div>' + grilleBadges(cl, e.moi.id);
     rendre(html);
     if (moiCl) celebrerProgression(moiCl.points);
-    programmerPubFenetre(e.pubs || []);
   }
 
-  function melanger(l) {
-    for (let i = l.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const x = l[i]; l[i] = l[j]; l[j] = x;
-    }
-    return l;
-  }
-
-  function cartePub(pu, enListe) {
+  function cartePub(pu) {
     if (!pu) return "";
     const g = parId(S.etat.guildes)[pu.guilde] || {};
-    const contenu = '<figure class="pub-guilde" style="--c:' + esc(g.couleur || "") + '"><span class="pub-mention">Pub</span><img src="' + esc(pu.url) + '" alt="Fausse publicité de la guilde ' + esc(pu.nom) + '" loading="lazy">' +
-      "<figcaption>Offert par ta guilde, " + esc(pu.nom) + "</figcaption></figure>";
-    return enListe ? '<li class="item-pub">' + contenu + "</li>" : contenu;
-  }
-
-  // Une fenêtre de pub au plus une fois par visite, quelques secondes après l'arrivée sur les paris.
-  function programmerPubFenetre(pubs) {
-    if (!pubs.length) return;
-    try { if (sessionStorage.getItem("flop-pub-vue")) return; } catch (err) { return; }
-    clearTimeout(S.minuteriePub);
-    S.minuteriePub = setTimeout(() => {
-      if ((location.hash || "#/paris") !== "#/paris" || document.getElementById("promo").classList.contains("visible")) return;
-      try { sessionStorage.setItem("flop-pub-vue", "1"); } catch (err) { /* rien */ }
-      const f = document.getElementById("pub-fenetre");
-      f.querySelector(".pub-contenu").innerHTML = cartePub(pubs[Math.floor(Math.random() * pubs.length)], false);
-      f.classList.add("visible");
-      f.querySelector("button").focus();
-    }, 6000);
-  }
-  function fermerPub() {
-    const f = document.getElementById("pub-fenetre");
-    if (f) f.classList.remove("visible");
+    return '<li class="item-pub"><figure class="pub-guilde" style="--c:' + esc(g.couleur || "") + '"><span class="pub-mention">Pub</span><img src="' + esc(pu.url) + '" alt="Fausse publicité de la guilde ' + esc(pu.nom) + '" loading="lazy"></figure></li>';
   }
 
   // ---------- Éléments de l'accueil ----------
@@ -1544,7 +1518,7 @@
       '<section id="r-questions"><h2>Questions fréquentes</h2>' +
       "<h3>Deux joueurs ont le même nombre de points ?</h3><p>Ils partagent le même rang.</p>" +
       "<h3>Un candidat se retire alors que j’ai parié sur lui ?</h3><p>Ton pari reste valable. S’il n’est pas sur la liste officielle, il ne peut pas finir sur le podium : la réponse rapporte 0 point. Pour le Boulet des signatures, un candidat retiré avant la clôture du pari ne compte pas.</p>" +
-      "<h3>C’est quoi, ces pubs ?</h3><p>De fausses publicités, offertes par ta guilde : tu ne vois que celles de ta guilde. Elles n’ont rien de commercial.</p>" +
+      "<h3>C’est quoi, ces pubs ?</h3><p>De fausses publicités, propres à chaque guilde : tu ne vois que celles de la tienne. Elles n’ont rien de commercial.</p>" +
       "<h3>Qui fixe les probabilités ?</h3><p>L’admin du jeu saisit les intentions de vote, importées des sondages publiés et ajustées si besoin. Le jeu en déduit les probabilités de chaque pari du 1er tour en simulant 10 000 fois le scrutin, avec la marge d’erreur habituelle des sondages. Pour l’élu, il part des intentions de vote du 2nd tour. Les probabilités sont visibles par tout le monde sur chaque pari, et ne peuvent plus changer dès qu’un joueur a parié.</p>" +
       "<h3>Je peux changer de pseudo ?</h3><p>Oui, dans ton Profil. Tes paris, tes points et tes duels te suivent.</p>" +
       "<h3>Je peux changer de guilde ?</h3><p>Demande à l’admin du jeu : lui seul peut la changer. Tes points comptent alors pour ta nouvelle guilde.</p>" +
@@ -2555,7 +2529,7 @@
   // ---------- Guildes : nom, couleur et fausses pubs ----------
   async function adminGuildes() {
     const res = await api("/api/jeu/admin/guildes");
-    return '<p class="discret">Chaque joueur ne voit que les pubs de sa propre guilde : entre les paris de l’accueil, et dans une fenêtre une fois par visite. Images PNG, JPEG, WebP ou GIF animé, 5 Mo au plus chacune, 30 par guilde.</p>' +
+    return '<p class="discret">Chaque joueur ne voit que les pubs de sa propre guilde : une seule par page, dans la liste des paris de l’accueil, tirée au hasard. Images PNG, JPEG, WebP ou GIF animé, 5 Mo au plus chacune, 30 par guilde.</p>' +
       res.guildes.map((g) =>
         '<div class="carte carte-guilde" data-guilde="' + esc(g.id) + '" style="--c:' + esc(g.couleur) + '">' +
         '<div class="grille-2"><label class="champ"><span>Nom</span><input type="text" maxlength="80" value="' + esc(g.nom) + '" data-guilde-champ="nom"></label>' +
@@ -2947,7 +2921,6 @@
       notifier("Pub supprimée.");
       vueAdmin("guildes");
     },
-    "fermer-pub": () => fermerPub(),
     "clore-pari": async (el) => {
       const p = pariCourant(el);
       if (!confirm("Clore maintenant le pari « " + p.titre + " » ?\n\nPlus personne ne pourra parier, et les paris de tout le monde seront dévoilés.")) return;
@@ -3586,9 +3559,6 @@
   ["pointerdown", "keydown"].forEach((type) => document.addEventListener(type, () => Musique.appliquer(), { once: true }));
   chargerSons();
 
-  document.getElementById("pub-fermer").addEventListener("click", () => { Son.pop(); fermerPub(); });
-  document.getElementById("pub-fenetre").addEventListener("click", (ev) => { if (ev.target.id === "pub-fenetre") fermerPub(); });
-  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") fermerPub(); });
 
   document.getElementById("promo-ok").addEventListener("click", () => {
     Son.pop();
