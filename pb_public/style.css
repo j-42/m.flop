@@ -1278,6 +1278,7 @@ input[type="file"] { max-width: 100%; font-size: .875rem; }
 input[type="color"] { width: 3.5rem; height: 2.75rem; padding: .125rem; border: 2px solid var(--encre); border-radius: var(--rayon-petit); background: var(--carte); }
 
 .item-pub { list-style: none; }
+.pub-page { margin: 1.5rem 0; }
 .pub-guilde {
   position: relative;
   margin: 0;

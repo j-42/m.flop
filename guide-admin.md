@@ -280,7 +280,7 @@ Le coefficient du pari multiplie le total. Le vainqueur d'un duel reçoit 20 poi
 
 ## Guildes et fausses pubs
 
-Dans l'onglet **Guildes**, chaque guilde a un nom, une couleur et jusqu'à 30 images : PNG, JPEG, WebP ou GIF animé, de 5 Mo au plus chacune. Une seule pub s'affiche par page, dans la liste des paris de l'accueil, après le 3e pari. Elle est tirée au hasard à chaque affichage. Pas de fenêtre surgissante.
+Dans l'onglet **Guildes**, chaque guilde a un nom, une couleur et jusqu'à 30 images : PNG, JPEG, WebP ou GIF animé, de 5 Mo au plus chacune. Une seule pub s'affiche par page, sur toutes les pages des joueurs : accueil, page d'un pari, classement, calendrier, règles, profil. Pas sur l'administration, et pas de fenêtre surgissante. Sur l'accueil, elle se place dans la liste des paris, après le 3e ; ailleurs, avant le premier intertitre, ou en bas de la page. Elle est tirée au hasard parmi les pubs de la guilde du joueur, reste la même tant qu'il ne change pas de page, et change à chaque nouvelle page quand la guilde en a plusieurs.
 
 Chaque joueur ne voit que les pubs de sa propre guilde, tirées au hasard. Une guilde sans pub n'en affiche aucune. Le changement de guilde d'un joueur se fait dans l'onglet **Joueurs**.
 

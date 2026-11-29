@@ -407,6 +407,7 @@
   function rendre(html) {
     const actif = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.cle : null;
     app.innerHTML = html;
+    placerPub();
     appliquerFiltres();
     app.querySelectorAll("img[data-affiche]").forEach((img) => {
       img.addEventListener("error", () => img.closest(".affiche").remove());
@@ -564,10 +565,8 @@
       html += '<div class="message message-info">Première visite ? <a href="#/regles">Les règles</a> expliquent comment les points sont calculés, et <a href="#/calendrier">le calendrier</a> montre quand chaque pari ouvre.</div>';
     }
 
-    // Une seule fausse pub par page, tirée au hasard : après le 3e pari de la liste,
-    // ou après le dernier s'il y en a moins.
-    const pubs = e.pubs || [];
-    const pub = pubs.length ? pubs[Math.floor(Math.random() * pubs.length)] : null;
+    // La pub de la page se place dans la liste : après le 3e pari, ou après le dernier s'il y en a moins.
+    const pub = pubDeLaPage();
     const totalParis = groupes.ouvert.length + groupes.a_venir.length + groupes.clos.length + groupes.resolu.length + groupes.brouillon.length;
     const placePub = Math.min(3, totalParis);
     let vus = 0;
@@ -592,10 +591,43 @@
     if (moiCl) celebrerProgression(moiCl.points);
   }
 
-  function cartePub(pu) {
+  function cartePub(pu, horsListe) {
     if (!pu) return "";
     const g = parId(S.etat.guildes)[pu.guilde] || {};
-    return '<li class="item-pub"><figure class="pub-guilde" style="--c:' + esc(g.couleur || "") + '"><span class="pub-mention">Pub</span><img src="' + esc(pu.url) + '" alt="Fausse publicité de la guilde ' + esc(pu.nom) + '" loading="lazy"></figure></li>';
+    const fig = '<figure class="pub-guilde" style="--c:' + esc(g.couleur || "") + '"><span class="pub-mention">Pub</span><img src="' + esc(pu.url) + '" alt="Fausse publicité de la guilde ' + esc(pu.nom) + '" loading="lazy"></figure>';
+    return horsListe ? '<div class="pub-page">' + fig + "</div>" : '<li class="item-pub">' + fig + "</li>";
+  }
+
+  // Une seule fausse pub par page, sur toutes les pages des joueurs (pas l'admin), tirée au hasard
+  // parmi les pubs de la guilde du joueur. Elle reste la même tant qu'on ne change pas de page,
+  // et une nouvelle page en tire une autre que la précédente quand la guilde en a plusieurs.
+  function pubDeLaPage() {
+    const pubs = (S.etat && S.etat.pubs) || [];
+    if (!pubs.length) return null;
+    const route = location.hash || "#/paris";
+    if (S.pubPage && S.pubPage.route === route && pubs.some((x) => x.url === S.pubPage.pub.url)) return S.pubPage.pub;
+    const avant = S.pubPage ? S.pubPage.pub.url : "";
+    const choix = pubs.length > 1 ? pubs.filter((x) => x.url !== avant) : pubs;
+    const pub = choix[Math.floor(Math.random() * choix.length)];
+    S.pubPage = { route: route, pub: pub };
+    return pub;
+  }
+
+  // Place la pub dans les pages autres que l'accueil (qui la met dans sa liste de paris) :
+  // avant le premier intertitre qui suit le haut de la page, sinon en bas de la page.
+  function placerPub() {
+    const route = location.hash || "#/paris";
+    if (!pb.authStore.isValid || !S.etat || /^#\/(admin|connexion|inscription)/.test(route)) return;
+    if (app.querySelector(".item-pub, .pub-page")) return;
+    const pub = pubDeLaPage();
+    if (!pub) return;
+    let parent = app;
+    if (parent.children.length === 1 && parent.firstElementChild.children.length > 3) parent = parent.firstElementChild;
+    const enfants = Array.from(parent.children);
+    const avant = enfants.find((el, i) => i >= 2 && (el.tagName === "H2" || el.classList.contains("section-titre")));
+    const tmp = document.createElement("div");
+    tmp.innerHTML = cartePub(pub, true);
+    parent.insertBefore(tmp.firstChild, avant || null);
   }
 
   // ---------- Éléments de l'accueil ----------
@@ -2529,7 +2561,7 @@
   // ---------- Guildes : nom, couleur et fausses pubs ----------
   async function adminGuildes() {
     const res = await api("/api/jeu/admin/guildes");
-    return '<p class="discret">Chaque joueur ne voit que les pubs de sa propre guilde : une seule par page, dans la liste des paris de l’accueil, tirée au hasard. Images PNG, JPEG, WebP ou GIF animé, 5 Mo au plus chacune, 30 par guilde.</p>' +
+    return '<p class="discret">Chaque joueur ne voit que les pubs de sa propre guilde : une seule par page, sur toutes les pages des joueurs (dans la liste des paris sur l’accueil), tirée au hasard. Images PNG, JPEG, WebP ou GIF animé, 5 Mo au plus chacune, 30 par guilde.</p>' +
       res.guildes.map((g) =>
         '<div class="carte carte-guilde" data-guilde="' + esc(g.id) + '" style="--c:' + esc(g.couleur) + '">' +
         '<div class="grille-2"><label class="champ"><span>Nom</span><input type="text" maxlength="80" value="' + esc(g.nom) + '" data-guilde-champ="nom"></label>' +
