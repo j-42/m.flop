@@ -24,7 +24,9 @@
   };
 
   const PHASES = { campagne: "Campagne", parrainages: "Parrainages", premier_tour: "1er tour", second_tour: "2nd tour" };
-  const TYPES = { choix: "Un seul choix", oui_non: "Oui ou non", classement: "Classement", estimation: "Estimation", scores: "Scores", vote: "Mon vote" };
+  const TYPES = { choix: "Un seul choix", oui_non: "Oui ou non", classement: "Classement", estimation: "Estimation", scores: "Scores", nombres: "Nombres", ralliements: "Ralliements", top: "Top d’un sondage", vote: "Mon vote" };
+  const ISSUES = { reste: "Ne se retire pas", retrait: "Se retire sans se rallier", ralliement: "Se retire et se rallie" };
+  const ISSUES_COURT = { reste: "Reste", retrait: "Se retire", ralliement: "Se rallie" };
   const STATUTS_CANDIDAT = { declare: "Déclaré", pressenti: "Pressenti", officiel: "Sur la liste officielle", non_retenu: "Non retenu", retire: "Retiré" };
   // Liens possibles entre un pari et le tableau des candidats. Doit rester égal à LIENS dans pb_hooks/jeu_lib.js.
   const LIENS = {
@@ -45,7 +47,23 @@
     abstention_t2: ["L’abstention au 2nd tour", "estimation"],
     blanc_t2: ["Le vote blanc au 2nd tour", "estimation"],
     vote_t2: ["Mon vote au 2nd tour", "vote"],
+    parrainages_nb: ["Le nombre de parrainages", "nombres"],
+    boulet_parrainages: ["Le Boulet des signatures", "choix", "manuel"],
+    desistement: ["Le prochain qui se désiste", "choix", "fixe"],
+    candidature: ["Le prochain qui se présente", "choix", "fixe"],
+    ralliements: ["Les ralliements", "ralliements"],
+    entartage: ["Le prochain entarté", "choix", "fixe"],
   };
+  // Liens dont les réponses viennent du tableau mais dont les cotes se saisissent dans le pari.
+  function lienManuel(lien) { return !!(LIENS[lien] && LIENS[lien][2] === "manuel"); }
+  // Liens sans cotes (aucun sondage possible) : chaque bonne réponse rapporte un nombre de points fixe.
+  function lienFixe(lien) { return !!(LIENS[lien] && LIENS[lien][2] === "fixe"); }
+  function pointsFixesDe(p) {
+    const v = p && p.config ? p.config.points_fixes : undefined;
+    return v === undefined || v === null || v === "" || !isFinite(Number(v)) ? null : Number(v);
+  }
+  // Liens dont le pari se clôt tout seul quand l'événement est saisi dans le tableau.
+  const LIENS_AUTO = { desistement: "du premier retrait", candidature: "de la première déclaration" };
   // Bords politiques, pour les sons. Doit rester égal à BORDS dans pb_hooks/jeu_lib.js.
   const BORDS = { extreme_gauche: "Extrême gauche", gauche: "Gauche", ecolo: "Écologiste", centre: "Centre", droite: "Droite", extreme_droite: "Extrême droite", autre: "Autre" };
   const BONUS_DUEL = 20;
@@ -546,10 +564,14 @@
       html += '<div class="message message-info">Première visite ? <a href="#/regles">Les règles</a> expliquent comment les points sont calculés, et <a href="#/calendrier">le calendrier</a> montre quand chaque pari ouvre.</div>';
     }
 
+    // Une fausse pub s'intercale tous les quatre paris.
+    const pubs = melanger((e.pubs || []).slice());
+    let numPub = 0;
+    const avecPubs = (items) => items.map((x, i) => x + ((i + 1) % 4 === 0 && pubs.length ? cartePub(pubs[numPub++ % pubs.length], true) : "")).join("");
     const section = (titre, liste, sousTitre) => {
       if (!liste.length) return "";
       return '<div class="section-titre"><h2>' + titre + "</h2>" + (sousTitre ? "<span>" + sousTitre + "</span>" : "") + "</div>" +
-        '<ul class="liste-paris">' + liste.map(itemPari).join("") + "</ul>";
+        '<ul class="liste-paris">' + avecPubs(liste.map(itemPari)) + "</ul>";
     };
 
     if (!groupes.ouvert.length && !groupes.a_venir.length && !groupes.clos.length && !groupes.resolu.length) {
@@ -564,6 +586,42 @@
     if (cl) html += '<div class="section-titre"><h2>Tes trophées</h2><span>Provisoires jusqu’au second tour</span></div>' + grilleBadges(cl, e.moi.id);
     rendre(html);
     if (moiCl) celebrerProgression(moiCl.points);
+    programmerPubFenetre(e.pubs || []);
+  }
+
+  function melanger(l) {
+    for (let i = l.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const x = l[i]; l[i] = l[j]; l[j] = x;
+    }
+    return l;
+  }
+
+  function cartePub(pu, enListe) {
+    if (!pu) return "";
+    const g = parId(S.etat.guildes)[pu.guilde] || {};
+    const contenu = '<figure class="pub-guilde" style="--c:' + esc(g.couleur || "") + '"><span class="pub-mention">Pub</span><img src="' + esc(pu.url) + '" alt="Fausse publicité de la guilde ' + esc(pu.nom) + '" loading="lazy">' +
+      "<figcaption>Offert par ta guilde, " + esc(pu.nom) + "</figcaption></figure>";
+    return enListe ? '<li class="item-pub">' + contenu + "</li>" : contenu;
+  }
+
+  // Une fenêtre de pub au plus une fois par visite, quelques secondes après l'arrivée sur les paris.
+  function programmerPubFenetre(pubs) {
+    if (!pubs.length) return;
+    try { if (sessionStorage.getItem("flop-pub-vue")) return; } catch (err) { return; }
+    clearTimeout(S.minuteriePub);
+    S.minuteriePub = setTimeout(() => {
+      if ((location.hash || "#/paris") !== "#/paris" || document.getElementById("promo").classList.contains("visible")) return;
+      try { sessionStorage.setItem("flop-pub-vue", "1"); } catch (err) { /* rien */ }
+      const f = document.getElementById("pub-fenetre");
+      f.querySelector(".pub-contenu").innerHTML = cartePub(pubs[Math.floor(Math.random() * pubs.length)], false);
+      f.classList.add("visible");
+      f.querySelector("button").focus();
+    }, 6000);
+  }
+  function fermerPub() {
+    const f = document.getElementById("pub-fenetre");
+    if (f) f.classList.remove("visible");
   }
 
   // ---------- Éléments de l'accueil ----------
@@ -693,8 +751,10 @@
 
   function saisieInitiale(p) {
     if (p.monProno && p.monProno.reponse) return copie(p.monProno.reponse);
-    return { choix: { option: null }, oui_non: { reponses: {} }, classement: { ordre: [] }, estimation: { valeur: "" }, scores: { valeurs: {} }, vote: { vais: "", voudrais: "" } }[p.type];
+    return { choix: { option: null }, oui_non: { reponses: {} }, classement: { ordre: [] }, estimation: { valeur: "" }, scores: { valeurs: {} },
+      nombres: { valeurs: {} }, ralliements: { choix: {}, rallies: {} }, top: { ordre: [], valeurs: {} }, vote: { vais: "", voudrais: "" } }[p.type];
   }
+  function placesDe(p) { return Number(p.config.places) || (p.type === "top" ? 5 : 3); }
   function saisieDe(p) {
     if (!S.saisie[p.id]) S.saisie[p.id] = saisieInitiale(p);
     return S.saisie[p.id];
@@ -703,9 +763,18 @@
     if (!s) return false;
     if (p.type === "choix") return !!s.option;
     if (p.type === "oui_non") return Object.keys(s.reponses || {}).length > 0;
-    if (p.type === "classement") return (s.ordre || []).length === (Number(p.config.places) || 3);
+    if (p.type === "classement" || p.type === "top") return (s.ordre || []).length === placesDe(p);
+    if (p.type === "nombres") {
+      const v = s.valeurs || {};
+      return Object.keys(v).some((k) => v[k] !== "" && v[k] !== null && v[k] !== undefined && isFinite(Number(v[k])));
+    }
+    if (p.type === "ralliements") {
+      const c = s.choix || {};
+      const ids = Object.keys(c);
+      return ids.length > 0 && ids.every((id) => c[id] !== "ralliement" || (s.rallies || {})[id]);
+    }
     if (p.type === "estimation") return s.valeur !== "" && s.valeur !== null && isFinite(Number(String(s.valeur).replace(",", ".")));
-    if (p.type === "vote") return !!(s.vais || s.voudrais);
+    if (p.type === "vote") return !!(s.vais || s.voudrais || (s.vais_libre || "").trim() || (s.voudrais_libre || "").trim());
     if (p.type === "scores") {
       const v = s.valeurs || {};
       return (p.options || []).length > 0 && (p.options || []).every((o) => v[o.id] !== "" && v[o.id] !== null && v[o.id] !== undefined && isFinite(Number(String(v[o.id]).replace(",", "."))));
@@ -758,12 +827,29 @@
   }
 
   function ancreType(t) {
-    return { choix: "choix", oui_non: "oui-non", classement: "classement", estimation: "estimation", scores: "scores", vote: "vote" }[t];
+    return { choix: "choix", oui_non: "oui-non", classement: "classement", estimation: "estimation", scores: "scores", nombres: "nombres", ralliements: "ralliements", top: "top", vote: "vote" }[t];
   }
 
   function explicationCourte(p) {
     const c = Number(p.coef) !== 1 ? " Les points de ce pari sont multipliés par " + String(p.coef).replace(".", ",") + "." : "";
-    if (p.type === "choix") return "Une seule réponse. Si c’est la bonne, tu gagnes 10 ÷ sa probabilité : le gain est affiché sur chaque bulletin." + c;
+    if (p.type === "choix") {
+      const auto = LIENS_AUTO[(p.config || {}).lien];
+      const fixes = pointsFixesDe(p);
+      return (fixes !== null ? "Une seule réponse. Pas de cote ici : aucun sondage ne porte sur cet événement. Une bonne réponse rapporte " + nb(fixes) + " points." :
+        "Une seule réponse. Si c’est la bonne, tu gagnes 10 ÷ sa probabilité : le gain est affiché sur chaque bulletin.") +
+        (auto ? " Ce pari se clôt tout seul le jour " + auto + " : les réponses données ce jour-là ou après ne comptent pas." : "") + c;
+    }
+    if (p.type === "nombres") return "Donne un nombre pour les candidats de ton choix. Pour chacun, tu pars de 100 points et tu en perds selon l’écart, en proportion du vrai nombre. Tu gagnes la moyenne, plus " + nb(Number(p.config.bonus_pile === undefined ? 200 : p.config.bonus_pile)) + " points pour chaque nombre tout pile." + c;
+    if (p.type === "ralliements") {
+      const b = p.config || {};
+      return "Pour les candidats de ton choix : ira-t-il au bout, se retirera-t-il, se ralliera-t-il ? Bonne issue : " + (b.pts_reste === undefined ? 2 : b.pts_reste) + " points pour « reste », " +
+        (b.pts_retrait === undefined ? 40 : b.pts_retrait) + " pour un retrait, " + (b.pts_ralliement === undefined ? 40 : b.pts_ralliement) + " pour un ralliement, plus " + (b.bonus_rallie === undefined ? 60 : b.bonus_rallie) + " si tu as trouvé à qui il se rallie." + c;
+    }
+    if (p.type === "top") {
+      const b = p.config || {};
+      return "Place " + placesDe(p) + " noms dans l’ordre. À la bonne place : " + (b.pts_place === undefined ? 30 : b.pts_place) + " points ; dans le top mais mal placé : " + (b.pts_present === undefined ? 10 : b.pts_present) +
+        ". Bonus facultatif : donne le score de chacun, jusqu’à " + (b.pts_pct === undefined ? 20 : b.pts_pct) + " points de plus par nom, moins " + (b.pente_pct === undefined ? 10 : b.pente_pct) + " par point d’écart." + c;
+    }
     if (p.type === "oui_non") return "Oui ou non pour autant de noms que tu veux. Chaque bonne réponse rapporte 10 ÷ la probabilité de ta réponse, une mauvaise ne coûte rien. La probabilité affichée est celle du oui." + c;
     if (p.type === "classement") return "Place les noms dans l’ordre. À la bonne place : 10 ÷ probabilité. Dans le classement mais mal placé : la moitié." + c;
     if (p.type === "estimation") {
@@ -800,9 +886,11 @@
       return champFiltre(p) + '<div class="bulletins" role="radiogroup" aria-label="Réponses possibles">' +
         opts.map((o) => {
           const sel = s.option === o.id;
+          const fixes = pointsFixesDe(p);
           return '<button type="button" class="bulletin" role="radio" aria-checked="' + sel + '" data-action="choisir" data-pari="' + esc(p.id) + '" data-option="' + esc(o.id) + '" data-cle="o-' + esc(o.id) + '" data-nom="' + esc(norm(o.label)) + '"' + dis + ">" +
             '<span class="bulletin-nom">' + esc(o.label) + '</span><span class="bulletin-parti">' + esc(partiDe(o.id)) + "</span>" +
-            (o.pct !== null && o.pct !== undefined ? '<span class="bulletin-gain"><b>+' + nb(avecCoef(p, pointsProba(o.pct))) + "</b><small>" + pctTxt(o.pct) + "</small></span>" : "") +
+            (fixes !== null ? '<span class="bulletin-gain"><b>+' + nb(avecCoef(p, fixes)) + "</b></span>"
+              : o.pct !== null && o.pct !== undefined ? '<span class="bulletin-gain"><b>+' + nb(avecCoef(p, pointsProba(o.pct))) + "</b><small>" + pctTxt(o.pct) + "</small></span>" : "") +
             "</button>";
         }).join("") + "</div>";
     }
@@ -822,15 +910,46 @@
             "</div></div>";
         }).join("") + "</div>";
     }
-    if (p.type === "classement") {
-      const places = Number(p.config.places) || 3;
+    if (p.type === "nombres") {
+      const v = s.valeurs || {};
+      const n = Object.keys(v).filter((k) => v[k] !== "" && v[k] !== null && v[k] !== undefined).length;
+      return '<p class="discret petit">' + nb(n) + " nombre" + (n > 1 ? "s" : "") + " sur " + nb(opts.length) + " candidats. Tu réponds pour autant de noms que tu veux. Bonus pour un nombre tout pile : +" +
+        nb(avecCoef(p, Number(p.config.bonus_pile === undefined ? 200 : p.config.bonus_pile))) + " points.</p>" +
+        champFiltre(p) + '<div class="carte"><div class="defile"><table class="admin-table scores-saisie"><tbody>' +
+        opts.map((o) => '<tr data-nom="' + esc(norm(o.label)) + '"><td><strong>' + esc(o.label) + '</strong><br><small class="discret">' + esc(partiDe(o.id)) + "</small></td>" +
+          '<td class="pct"><input type="number" inputmode="numeric" step="1" min="0" max="5000" value="' + esc(v[o.id] === undefined || v[o.id] === null ? "" : v[o.id]) + '" data-input="nombre" data-pari="' + esc(p.id) + '" data-option="' + esc(o.id) + '" data-cle="nb-' + esc(o.id) + '" aria-label="Parrainages de ' + esc(o.label) + '"' + dis + "></td></tr>"
+        ).join("") + "</tbody></table></div></div>";
+    }
+    if (p.type === "ralliements") {
+      const c = s.choix || {};
+      const vers = s.rallies || {};
+      const n = Object.keys(c).length;
+      const rallies = (S.etat.candidats || []).filter((x) => x.statut === "declare" || x.statut === "officiel").sort((a, b) => a.nom.localeCompare(b.nom));
+      return '<p class="discret petit">' + nb(n) + " réponse" + (n > 1 ? "s" : "") + " sur " + nb(opts.length) + " candidats." + (n ? ' <button type="button" class="bouton-lien" data-action="ral-effacer" data-pari="' + esc(p.id) + '"' + dis + ">Tout effacer</button>" : "") + "</p>" +
+        champFiltre(p) + '<div class="oui-non">' +
+        opts.map((o) => {
+          const v = c[o.id] || "";
+          return '<div class="ligne-on ligne-ral" data-nom="' + esc(norm(o.label)) + '"><span class="nom">' + esc(o.label) + "<small>" + esc(partiDe(o.id)) + "</small></span>" +
+            '<div class="segment segment-3" role="group" aria-label="' + esc(o.label) + '">' +
+            Object.keys(ISSUES_COURT).map((k) => '<button type="button" aria-pressed="' + (v === k) + '" data-action="ral" data-val="' + k + '" data-pari="' + esc(p.id) + '" data-option="' + esc(o.id) + '" data-cle="ral-' + k + "-" + esc(o.id) + '" title="' + esc(ISSUES[k]) + '"' + dis + ">" + ISSUES_COURT[k] + "</button>").join("") +
+            "</div>" +
+            (v === "ralliement" ? '<label class="ral-vers"><span>Se rallie à</span><select data-input="ral-vers" data-pari="' + esc(p.id) + '" data-option="' + esc(o.id) + '" data-cle="ralv-' + esc(o.id) + '"' + dis + '><option value="">Choisir…</option>' +
+              rallies.filter((x) => x.id !== o.id).map((x) => '<option value="' + esc(x.id) + '"' + (vers[o.id] === x.id ? " selected" : "") + ">" + esc(x.nom) + "</option>").join("") + "</select></label>" : "") +
+            "</div>";
+        }).join("") + "</div>";
+    }
+    if (p.type === "classement" || p.type === "top") {
+      const places = placesDe(p);
       const ordre = s.ordre || [];
+      const estTop = p.type === "top";
+      const vals = s.valeurs || {};
       let html = '<ol class="places" aria-label="Ton classement">';
       for (let i = 0; i < places; i++) {
         const id = ordre[i];
         html += '<li class="place' + (id ? " remplie" : "") + '"><span class="place-num">' + (i + 1) + "</span>" +
           (id
-            ? '<button type="button" data-action="vider-place" data-pari="' + esc(p.id) + '" data-i="' + i + '" data-cle="place-' + i + '" aria-label="Retirer ' + esc(libelle(p, id)) + ' de la place ' + (i + 1) + '"' + dis + "><span>" + esc(libelle(p, id)) + "</span>" + ICONES.croix + "</button>"
+            ? '<button type="button" data-action="vider-place" data-pari="' + esc(p.id) + '" data-i="' + i + '" data-cle="place-' + i + '" aria-label="Retirer ' + esc(libelle(p, id)) + ' de la place ' + (i + 1) + '"' + dis + "><span>" + esc(libelle(p, id)) + "</span>" + ICONES.croix + "</button>" +
+              (estTop ? '<span class="place-pct"><input type="number" inputmode="decimal" step="0.1" min="0" max="100" placeholder="score" value="' + esc(vals[id] === undefined || vals[id] === null ? "" : vals[id]) + '" data-input="top-pct" data-pari="' + esc(p.id) + '" data-option="' + esc(id) + '" data-cle="tp-' + esc(id) + '" aria-label="Score de ' + esc(libelle(p, id)) + ', facultatif"' + dis + '><span class="unite">%</span></span>' : "")
             : '<span class="libre">' + (i === ordre.length ? "Choisis un nom ci-dessous" : "") + "</span>") +
           "</li>";
       }
@@ -845,6 +964,7 @@
             (o.pct !== null && o.pct !== undefined ? '<span class="bulletin-gain"><b>+' + nb(avecCoef(p, pointsProba(o.pct))) + "</b><small>" + pctTxt(o.pct) + "</small></span>" : "") +
             "</button>";
         }).join("") + "</div>";
+      if (estTop) html = '<p class="discret petit">Le score de chacun est facultatif : il rapporte un bonus s’il est proche du vrai.</p>' + html;
       return html;
     }
     if (p.type === "estimation") {
@@ -868,8 +988,9 @@
     }
     if (p.type === "vote") {
       const select = (champ, titre) =>
-        '<label class="champ"><span>' + titre + '</span><select data-input="vote" data-champ="' + champ + '" data-pari="' + esc(p.id) + '" data-cle="vote-' + champ + '"' + dis + '><option value="">Je ne réponds pas</option>' +
-        opts.map((o) => '<option value="' + esc(o.id) + '"' + (s[champ] === o.id ? " selected" : "") + ">" + esc(o.label) + "</option>").join("") + "</select></label>";
+        '<div class="champ"><label><span>' + titre + '</span><select data-input="vote" data-champ="' + champ + '" data-pari="' + esc(p.id) + '" data-cle="vote-' + champ + '"' + dis + '><option value="">Je ne réponds pas, ou j’écris mon choix</option>' +
+        opts.map((o) => '<option value="' + esc(o.id) + '"' + (s[champ] === o.id ? " selected" : "") + ">" + esc(o.label) + "</option>").join("") + "</select></label>" +
+        '<label class="vote-libre"><small>Pas dans la liste ? Écris ton choix :</small><input type="text" maxlength="60" value="' + esc(s[champ + "_libre"] || "") + '" data-input="vote-libre" data-champ="' + champ + '" data-pari="' + esc(p.id) + '" data-cle="vote-libre-' + champ + '" placeholder="Choix libre"' + dis + "></label></div>";
       return '<div class="carte">' + select("vais", "Je vais voter pour") + select("voudrais", "J’aimerais voter pour") +
         '<p class="discret petit" style="margin:0">Facultatif. Personne ne vérifie : tu peux répondre ce que tu veux. Réponses dévoilées une fois les résultats saisis.</p></div>';
     }
@@ -926,7 +1047,26 @@
       return Object.keys(v).sort((a, b) => v[b] - v[a]).slice(0, 3).map((id) => esc(libelle(p, id)) + " " + pctTxt(v[id])).join(", ") + (Object.keys(v).length > 3 ? "…" : "");
     }
     if (p.type === "vote") {
-      return (r.vais ? "Va voter : " + esc(libelle(p, r.vais)) : "") + (r.vais && r.voudrais ? "<br>" : "") + (r.voudrais ? "Aimerait : " + esc(libelle(p, r.voudrais)) : "");
+      const vais = r.vais ? esc(libelle(p, r.vais)) : r.vais_libre ? "« " + esc(r.vais_libre) + " »" : "";
+      const voudrais = r.voudrais ? esc(libelle(p, r.voudrais)) : r.voudrais_libre ? "« " + esc(r.voudrais_libre) + " »" : "";
+      return (vais ? "Va voter : " + vais : "") + (vais && voudrais ? "<br>" : "") + (voudrais ? "Aimerait : " + voudrais : "");
+    }
+    if (p.type === "nombres") {
+      const v = r.valeurs || {};
+      const ids = Object.keys(v);
+      return ids.slice(0, 3).map((id) => esc(libelle(p, id)) + " " + nb(v[id])).join(", ") + (ids.length > 3 ? " et " + (ids.length - 3) + " autre" + (ids.length > 4 ? "s" : "") : "");
+    }
+    if (p.type === "ralliements") {
+      const c = r.choix || {};
+      const vers = r.rallies || {};
+      const ids = Object.keys(c);
+      const nomDe = (id) => { const x = (S.etat.candidats || []).find((y) => y.id === id); return x ? x.nom : "?"; };
+      return ids.slice(0, 3).map((id) => esc(libelle(p, id)) + " : " + (c[id] === "ralliement" ? "se rallie à " + esc(nomDe(vers[id])) : ISSUES[c[id]].toLowerCase())).join("<br>") +
+        (ids.length > 3 ? "<br>et " + (ids.length - 3) + " autre" + (ids.length > 4 ? "s" : "") : "");
+    }
+    if (p.type === "top") {
+      const v = r.valeurs || {};
+      return (r.ordre || []).map((id, i) => (i + 1) + ". " + esc(libelle(p, id)) + (v[id] !== undefined ? " (" + pctTxt(v[id]) + ")" : "")).join("<br>");
     }
     return "";
   }
@@ -962,10 +1102,11 @@
     if (!st.participants) return html + '<div class="vide"><p>Personne n’a parié sur celui-ci.</p></div>';
 
     if (p.type === "choix") {
+      const juste = (id) => !!res && (res.option === id || (res.ex_aequo || []).indexOf(id) >= 0);
       const lignes = p.options.map((o) => ({
         label: o.label, valeur: st.compte[o.id] || 0,
-        juste: res && res.option === o.id, moi: mien && mien.option === o.id,
-        note: [res && res.option === o.id ? '<span class="marque-resultat">Bonne réponse</span>' : "", mien && mien.option === o.id ? "ton choix" : ""].filter(Boolean).join(", "),
+        juste: juste(o.id), moi: mien && mien.option === o.id,
+        note: [juste(o.id) ? '<span class="marque-resultat">Bonne réponse</span>' : "", mien && mien.option === o.id ? "ton choix" : ""].filter(Boolean).join(", "),
       })).filter((l) => l.valeur > 0 || l.juste).sort((a, b) => b.valeur - a.valeur);
       html += barres(lignes, Math.max.apply(null, lignes.map((l) => l.valeur)));
     } else if (p.type === "oui_non") {
@@ -1006,12 +1147,45 @@
         lignes.map((o) => "<tr><td>" + esc(o.label) + "</td>" + (res ? '<td class="num"><strong>' + (reels[o.id] !== undefined ? pctTxt(reels[o.id]) : "") + "</strong></td>" : "") +
           '<td class="num">' + (moy[o.id] !== undefined ? pctTxt(moy[o.id]) : "") + "</td>" + (mien ? '<td class="num">' + (mes[o.id] !== undefined ? pctTxt(mes[o.id]) : "") + "</td>" : "") + "</tr>").join("") +
         "</tbody></table></div>";
+    } else if (p.type === "nombres") {
+      const moy = st.moyennes || {};
+      const nbs = st.nbs || {};
+      const reels = res && res.valeurs ? res.valeurs : {};
+      const mes = mien && mien.valeurs ? mien.valeurs : {};
+      const lignes = p.options.filter((o) => moy[o.id] !== undefined).sort((a, b) => (nbs[b.id] || 0) - (nbs[a.id] || 0) || a.label.localeCompare(b.label));
+      html += '<p class="discret petit">Les candidats pour lesquels au moins un joueur a donné un nombre.</p><div class="defile"><table class="table-joueurs"><thead><tr><th>Candidat</th>' + (res ? '<th class="num">Résultat</th>' : "") +
+        '<th class="num">Moyenne du groupe</th><th class="num">Réponses</th>' + (mien ? '<th class="num">Ton nombre</th>' : "") + "</tr></thead><tbody>" +
+        lignes.map((o) => "<tr><td>" + esc(o.label) + "</td>" + (res ? '<td class="num"><strong>' + (reels[o.id] !== undefined ? nb(reels[o.id]) : "") + "</strong></td>" : "") +
+          '<td class="num">' + nb(moy[o.id]) + '</td><td class="num">' + nb(nbs[o.id] || 0) + "</td>" +
+          (mien ? '<td class="num">' + (mes[o.id] !== undefined ? nb(mes[o.id]) + (res && Number(mes[o.id]) === Number(reels[o.id]) ? ' <span class="marque-resultat">pile !</span>' : "") : "") + "</td>" : "") + "</tr>").join("") +
+        "</tbody></table></div>";
+    } else if (p.type === "ralliements") {
+      const iss = st.issues || {};
+      const rIss = res && res.issues ? res.issues : {};
+      const rVers = res && res.rallies ? res.rallies : {};
+      const nomDe = (id) => { const x = (S.etat.candidats || []).find((y) => y.id === id); return x ? x.nom : "?"; };
+      const lignes = p.options.filter((o) => iss[o.id] || (rIss[o.id] && rIss[o.id] !== "reste"));
+      html += '<div class="defile"><table class="table-joueurs"><thead><tr><th>Candidat</th><th class="num">Reste</th><th class="num">Se retire</th><th class="num">Se rallie</th>' + (res ? "<th>En vrai</th>" : "") + "</tr></thead><tbody>" +
+        lignes.map((o) => { const x = iss[o.id] || {}; return "<tr><td>" + esc(o.label) + '</td><td class="num">' + (x.reste || 0) + '</td><td class="num">' + (x.retrait || 0) + '</td><td class="num">' + (x.ralliement || 0) + "</td>" +
+          (res ? "<td>" + (rIss[o.id] === "ralliement" ? '<span class="marque-resultat">Rallié à ' + esc(nomDe(rVers[o.id])) + "</span>" : rIss[o.id] === "retrait" ? '<span class="marque-resultat">Retiré</span>' : "Reste") + "</td>" : "") + "</tr>"; }).join("") +
+        "</tbody></table></div>";
+    } else if (p.type === "top") {
+      const vals = res && res.valeurs ? res.valeurs : {};
+      if (res) html += '<div class="carte" style="margin-bottom:1rem"><h3 style="margin-top:0">Résultat du sondage</h3><ol style="margin:0;padding-left:1.25rem">' +
+        (res.ordre || []).map((id) => "<li><strong>" + esc(libelle(p, id)) + "</strong>" + (vals[id] !== undefined ? " " + pctTxt(vals[id]) : "") + "</li>").join("") + "</ol></div>";
+      const compte = st.compte || {};
+      const lignes = p.options.filter((o) => compte[o.id]).map((o) => ({ label: o.label, valeur: compte[o.id], juste: !!res && (res.ordre || []).indexOf(o.id) >= 0, moi: mien && (mien.ordre || []).indexOf(o.id) >= 0 }))
+        .sort((a, b) => b.valeur - a.valeur);
+      html += '<p class="discret petit">Nombre de joueurs qui ont mis chaque nom dans leur top.</p>' + barres(lignes, Math.max.apply(null, [1].concat(lignes.map((l) => l.valeur))));
     } else if (p.type === "vote") {
       const bloc = (titre, compte) => {
         const lignes = p.options.filter((o) => compte[o.id]).map((o) => ({ label: o.label, valeur: compte[o.id] })).sort((a, b) => b.valeur - a.valeur);
         return "<h3>" + titre + "</h3>" + (lignes.length ? barres(lignes, lignes[0].valeur) : '<p class="discret">Aucune réponse.</p>');
       };
       html += bloc("Va voter pour", st.vais || {}) + bloc("Aimerait voter pour", st.voudrais || {});
+      const libres = st.libres || { vais: {}, voudrais: {} };
+      const listeLibre = (titre, o) => Object.keys(o).length ? "<h3>" + titre + '</h3><p class="petit">' + Object.keys(o).sort((a, b) => o[b] - o[a]).map((k) => "« " + esc(k) + " »" + (o[k] > 1 ? " ×" + o[k] : "")).join(", ") + "</p>" : "";
+      html += listeLibre("Choix libres : va voter pour", libres.vais) + listeLibre("Choix libres : aimerait voter pour", libres.voudrais);
       const pcts = res && res.pourcentages ? res.pourcentages : {};
       const officiel = p.options.filter((o) => pcts[o.id] !== undefined).map((o) => ({ label: o.label, valeur: pcts[o.id], valeurTxt: pctTxt(pcts[o.id]) })).sort((a, b) => b.valeur - a.valeur);
       if (officiel.length) html += "<h3>Résultat officiel</h3>" + barres(officiel, officiel[0].valeur);
@@ -1292,6 +1466,7 @@
       ["La Girouette", "Le plus de paris modifiés avant la clôture."],
       ["Le Mouton", "Le plus souvent du même avis que la majorité du groupe, sur les paris à un seul choix."],
       ["Le Retardataire", "Le plus de paris posés dans la dernière heure avant la clôture."],
+      ["Le Pile-Poil", "Le plus de nombres de parrainages trouvés tout pile."],
     ];
     const connecte = pb.authStore.isValid;
     const html =
@@ -1323,7 +1498,17 @@
 
       '<section id="r-types"><h2>Les types de paris</h2>' +
       '<h3 id="r-choix">Un seul choix</h3><p>Tu choisis une réponse parmi les bulletins. Si c’est la bonne, tu gagnes 10 ÷ sa probabilité.</p>' +
-      '<p class="discret">Exemple : pour « Le Boulet », tu choisis un candidat donné à 5 %. S’il fait bien le plus petit score, tu gagnes 200 points.</p>' +
+      '<p class="discret">Exemple : pour « Le Boulet des signatures », tu choisis un candidat donné à 5 %. S’il a bien le moins de parrainages, tu gagnes 200 points.</p>' +
+      '<h3 id="r-evenements">Les paris sur les coulisses de la campagne</h3><p>Trois paris à un seul choix portent sur des événements :</p>' +
+      "<ul><li><strong>Le prochain qui se désiste</strong> : parmi les candidats en lice à l’ouverture du pari.</li>" +
+      "<li><strong>Le prochain qui se présente</strong> : parmi les personnalités pressenties.</li>" +
+      "<li><strong>Le prochain entarté</strong> : parmi tous les noms, même retirés ou pressentis.</li></ul>" +
+      "<p>Pas de cote pour ces trois paris : aucun sondage ne porte sur ces événements. Chaque bonne réponse rapporte le même nombre de points, affiché sur le pari.</p>" +
+      "<p>Les deux premiers se clôturent tout seuls le jour où l’événement arrive : les réponses données ce jour-là ou après ne comptent pas, et chacun retrouve la réponse qu’il avait avant. S’il ne se passe rien avant la date de clôture prévue, la bonne réponse est « Personne avant la clôture ». Pour l’entartage, l’admin clôt le pari à la date de l’entartage.</p>" +
+      '<h3 id="r-nombres">Nombres de parrainages</h3><p>Pour les candidats de ton choix, tu devines leur nombre de parrainages validés par le Conseil constitutionnel. Pour chacun, tu pars de 100 points et tu en perds selon l’écart, en proportion du vrai nombre : tu tombes à 0 quand tu te trompes de la moitié. Tu gagnes la moyenne de tes réponses, plus un gros bonus pour chaque nombre tout pile.</p>' +
+      '<p class="discret">Exemple : 900 pour un candidat qui en a 800, c’est 25 points de perdus, donc 75. Un nombre exact rapporte en plus le bonus affiché sur le pari, 200 points par défaut.</p>' +
+      '<h3 id="r-ralliements">Ralliements</h3><p>Pour les candidats de ton choix : ira-t-il jusqu’au bout, se retirera-t-il sans soutenir personne, ou se retirera-t-il en se ralliant à un autre ? Si tu prévois un ralliement, dis à qui. Chaque bonne issue rapporte les points affichés sur le pari ; un ralliement avec le bon rallié rapporte un bonus en plus. « Ne se retire pas » rapporte peu, car c’est le plus probable.</p>' +
+      '<h3 id="r-top">Top d’un sondage</h3><p>Tu places les premiers d’un prochain sondage dans l’ordre. Un nom à la bonne place et un nom présent mais mal placé rapportent les points affichés sur le pari. En bonus, tu peux donner le score de chacun : plus tu es proche, plus tu gagnes.</p>' +
       '<h3 id="r-oui-non">Oui ou non</h3><p>Pour chaque nom de la liste, tu réponds oui ou non, ou tu passes. Tu réponds pour autant de noms que tu veux. La probabilité affichée est celle du oui ; celle du non est le reste jusqu’à 100 %. Chaque bonne réponse rapporte ses points, ils s’additionnent, et une mauvaise réponse ne coûte rien.</p>' +
       '<p class="discret">Exemple : un candidat est donné à 30 % d’avoir ses signatures. Un oui juste rapporte 10 ÷ 0,30, soit 33 points. Un non juste rapporte 10 ÷ 0,70, soit 14 points. Comme ce pari compte beaucoup de noms, il a souvent un coefficient réduit.</p>' +
       '<h3 id="r-classement">Classement</h3><p>Tu places des noms dans l’ordre, par exemple le podium ou le flop 3 du 1er tour. La probabilité affichée est celle que le nom figure dans ce classement.</p>' +
@@ -1335,11 +1520,12 @@
       '<output id="calc-ecart-sortie">85<small>points à 1,5 point d’écart</small></output></div>' +
       '<h3 id="r-scores">Scores</h3><p>Tu donnes le score de chaque candidat, en pourcentage des suffrages exprimés. Pour chaque candidat, tu pars de 100 points et tu en perds un certain nombre par point d’écart avec son vrai score, sans descendre sous 0. Tu gagnes la moyenne de ces points : au plus 100.</p>' +
       '<p class="discret">Exemple, à 10 points perdus par point d’écart : tu donnes 30 % à un candidat qui fait 28 %, cela fait 80 points pour lui. Sur trois candidats à 80, 100 et 60 points, tu gagnes 80 points.</p>' +
-      '<h3 id="r-vote">Mon vote</h3><p>Facultatif et sans points. À chaque tour, tu peux dire pour qui tu vas voter et pour qui tu aimerais voter. Personne ne vérifie : tu peux répondre ce que tu veux. Les réponses du groupe ne sont dévoilées qu’une fois les résultats saisis. Elles servent au trophée du Grand Déçu.</p></section>' +
+      '<h3 id="r-vote">Mon vote</h3><p>Tous les noms sont proposés, même retirés ou pressentis, et tu peux écrire un choix libre. Facultatif et sans points. À chaque tour, tu peux dire pour qui tu vas voter et pour qui tu aimerais voter. Personne ne vérifie : tu peux répondre ce que tu veux. Les réponses du groupe ne sont dévoilées qu’une fois les résultats saisis. Elles servent au trophée du Grand Déçu.</p></section>' +
 
       '<section id="r-cloture"><h2>Clôture et secret des paris</h2>' +
       "<p>Chaque pari a une date d’ouverture et une date de clôture. Tant qu’il est ouvert, tu peux modifier ou retirer ton pari autant de fois que tu veux. Les paris sur les scrutins ferment à 20 h, à la fermeture des bureaux de vote.</p>" +
       "<p>Personne ne voit les paris des autres avant la clôture. À la clôture, tout est dévoilé, sauf « Mon vote », dévoilé une fois les résultats saisis.</p>" +
+      "<p>L’admin peut clore un pari plus tôt que prévu, maintenant ou à une date passée. Dans ce cas, seules les réponses données avant cette date comptent : si tu as changé d’avis après, c’est ta réponse précédente qui est retenue, et un pari posé pour la première fois après cette date n’est pas compté.</p>" +
       "<p>Les points sont calculés quand l’admin saisit le résultat officiel. Si un résultat est corrigé, les points de tout le monde sont recalculés automatiquement.</p></section>" +
 
       '<section id="r-duels"><h2>Les duels</h2>' +
@@ -1357,7 +1543,8 @@
 
       '<section id="r-questions"><h2>Questions fréquentes</h2>' +
       "<h3>Deux joueurs ont le même nombre de points ?</h3><p>Ils partagent le même rang.</p>" +
-      "<h3>Un candidat se retire alors que j’ai parié sur lui ?</h3><p>Ton pari reste valable. S’il n’est pas sur la liste officielle, il ne peut pas finir sur le podium : la réponse rapporte 0 point.</p>" +
+      "<h3>Un candidat se retire alors que j’ai parié sur lui ?</h3><p>Ton pari reste valable. S’il n’est pas sur la liste officielle, il ne peut pas finir sur le podium : la réponse rapporte 0 point. Pour le Boulet des signatures, un candidat retiré avant la clôture du pari ne compte pas.</p>" +
+      "<h3>C’est quoi, ces pubs ?</h3><p>De fausses publicités, offertes par ta guilde : tu ne vois que celles de ta guilde. Elles n’ont rien de commercial.</p>" +
       "<h3>Qui fixe les probabilités ?</h3><p>L’admin du jeu saisit les intentions de vote, importées des sondages publiés et ajustées si besoin. Le jeu en déduit les probabilités de chaque pari du 1er tour en simulant 10 000 fois le scrutin, avec la marge d’erreur habituelle des sondages. Pour l’élu, il part des intentions de vote du 2nd tour. Les probabilités sont visibles par tout le monde sur chaque pari, et ne peuvent plus changer dès qu’un joueur a parié.</p>" +
       "<h3>Je peux changer de pseudo ?</h3><p>Oui, dans ton Profil. Tes paris, tes points et tes duels te suivent.</p>" +
       "<h3>Je peux changer de guilde ?</h3><p>Demande à l’admin du jeu : lui seul peut la changer. Tes points comptent alors pour ta nouvelle guilde.</p>" +
@@ -1433,14 +1620,16 @@
     }
     if (onglet === "pari") return vueEditionPari(id);
     if (onglet === "resultat") return vueResultat(id);
-    const onglets = [["paris", "Paris"], ["candidats", "Candidats"], ["invitations", "Invitations"], ["joueurs", "Joueurs"]];
+    const onglets = [["paris", "Paris"], ["candidats", "Candidats"], ["guildes", "Guildes"], ["invitations", "Invitations"], ["joueurs", "Joueurs"], ["guide", "Guide"]];
 
     let html = '<a class="retour" href="#/profil">' + ICONES.retour + "Profil</a><h1>Administration</h1>" +
       '<nav class="onglets" aria-label="Administration">' + onglets.map((o) => '<a href="#/admin/' + o[0] + '"' + (o[0] === onglet ? ' aria-current="page"' : "") + ">" + o[1] + "</a>").join("") + "</nav>";
     // L'onglet choisi s'affiche tout de suite, avant la réponse du serveur.
-    if ((onglet === "candidats" && !S.tableauFrais) || onglet === "invitations" || onglet === "joueurs") rendre(html + '<p class="chargement">Chargement…</p>');
+    if ((onglet === "candidats" && !S.tableauFrais) || onglet === "invitations" || onglet === "joueurs" || onglet === "guildes" || onglet === "guide") rendre(html + '<p class="chargement">Chargement…</p>');
     let corps;
     if (onglet === "candidats") corps = await adminTableau();
+    else if (onglet === "guildes") corps = await adminGuildes();
+    else if (onglet === "guide") corps = await adminGuide();
     else if (onglet === "invitations") corps = await adminInvitations();
     else if (onglet === "joueurs") corps = await adminJoueurs(e);
     else corps = adminParis(e);
@@ -1461,6 +1650,7 @@
         '<tr><td><a href="#/admin/pari/' + esc(p.id) + '"><strong>' + esc(p.titre) + "</strong></a><br><small class=\"discret\">" + esc(TYPES[p.type]) + (Number(p.coef) !== 1 ? ", " + coefTxt(p.coef) : "") + "</small></td>" +
         "<td>" + esc(PHASES[p.phase]) + "</td><td>" + puceEtat(p) + "</td><td class=\"date\">" + court(dms(p.cloture)) + "</td><td>" + p.nbParieurs + "</td>" +
         '<td class="actions"><a class="bouton bouton-petit bouton-clair" href="#/admin/pari/' + esc(p.id) + '">Modifier</a> ' +
+        (p.etat === "ouvert" ? '<button type="button" class="bouton bouton-petit bouton-clair" data-action="clore-pari" data-pari="' + esc(p.id) + '">Clore</button> ' : "") +
         (p.etat === "clos" || p.etat === "resolu" ? '<a class="bouton bouton-petit' + (p.etat === "clos" ? " bouton-rouge" : " bouton-clair") + '" href="#/admin/resultat/' + esc(p.id) + '">Résultat</a>' : "") + "</td></tr>"
       ).join("") + "</tbody></table></div>";
     return html;
@@ -1519,12 +1709,40 @@
           '<label class="champ"><span>Points perdus par point d’écart</span><input type="number" step="0.5" min="0.5" value="' + esc(cfg.pente || 10) + '" data-edcfg="pente"><small>Pour chaque candidat, on part de 100 points. Le joueur gagne la moyenne.</small></label>' +
           "</div></fieldset>";
       }
+      const champCfg = (k, titre, aide, pas) => '<label class="champ"><span>' + titre + '</span><input type="number" step="' + (pas || 1) + '" min="0" value="' + esc(cfg[k] === undefined ? "" : cfg[k]) + '" data-edcfg="' + k + '">' + (aide ? "<small>" + aide + "</small>" : "") + "</label>";
+      if (ed.type === "nombres") {
+        html += '<fieldset><legend>Réglages des nombres</legend><div class="grille-2">' +
+          champCfg("bonus_pile", "Bonus d’un nombre tout pile", "Ajouté pour chaque nombre exact, en plus de la moyenne (100 points au plus).") + "</div></fieldset>";
+      }
+      if (ed.type === "ralliements") {
+        html += '<fieldset><legend>Barème des ralliements</legend><div class="grille-2">' +
+          champCfg("pts_reste", "« Ne se retire pas » juste", "Faible : c’est l’issue la plus probable.") +
+          champCfg("pts_retrait", "« Se retire sans se rallier » juste") +
+          champCfg("pts_ralliement", "« Se retire et se rallie » juste") +
+          champCfg("bonus_rallie", "Bonus du bon rallié", "En plus, si le joueur a trouvé à qui il se rallie.") + "</div></fieldset>";
+      }
+      if (ed.type === "top") {
+        html += '<fieldset><legend>Barème du top</legend><div class="grille-2">' +
+          champCfg("places", "Nombre de places") +
+          champCfg("pts_place", "Nom à la bonne place") +
+          champCfg("pts_present", "Nom dans le top mais mal placé") +
+          champCfg("pts_pct", "Score exact", "Bonus facultatif, par nom.") +
+          champCfg("pente_pct", "Points perdus par point d’écart sur le score", "", "0.5") + "</div></fieldset>";
+      }
       if (ed.type === "classement") {
         html += '<fieldset><legend>Réglages du classement</legend><div class="grille-2">' +
           '<label class="champ"><span>Nombre de places</span><input type="number" min="1" max="5" value="' + esc(cfg.places || 3) + '" data-edcfg="places"></label>' +
           '<label class="champ"><span>Sens</span><select data-edcfg="sens"><option value="haut"' + (cfg.sens !== "bas" ? " selected" : "") + '>Les premiers (podium)</option><option value="bas"' + (cfg.sens === "bas" ? " selected" : "") + ">Les derniers (flop)</option></select></label></div></fieldset>";
       }
       html += lien && LIENS[lien] ? optionsReliees(ed) : editeurOptions(ed, e);
+    }
+    // Clôture anticipée : un pari publié et ouvert peut être clos maintenant ou à une date passée.
+    const pariEnregistre = ed.id ? e.paris.find((x) => x.id === ed.id) : null;
+    if (pariEnregistre && pariEnregistre.etat === "ouvert") {
+      if (!ed.cloture_anticipee) ed.cloture_anticipee = new Date(maintenant()).toISOString();
+      html += '<fieldset><legend>Clôture anticipée</legend><p class="petit discret">Pour clore ce pari tout de suite, ou à une date passée : le jour d’un entartage, par exemple. Les réponses données après cette date ne comptent pas : chaque joueur retrouve celle qu’il avait avant. Les paris de tout le monde sont alors dévoilés.</p>' +
+        '<div class="grille-2">' + champDate("cloture_anticipee", "Clore à", ed.cloture_anticipee, "Maintenant, ou une date passée.") +
+        '<div class="champ"><span>&nbsp;</span><button type="button" class="bouton bouton-clair" data-action="clore-anticipee">Clore le pari</button></div></div></fieldset>';
     }
     html += '<div class="action-pari">' +
       (ed.id && !ed.nbParieurs ? '<button type="button" class="bouton-lien" data-action="supprimer-pari">Supprimer ce pari</button>' : "<span></span>") +
@@ -1641,6 +1859,11 @@
     if (type === "estimation") c = { unite: "%", pente: 10, decimales: 1, min: 0, max: 100 };
     if (type === "classement") c = { places: 3, sens: lien === "flop_t1" ? "bas" : "haut" };
     if (type === "scores") c = { unite: "%", pente: 10 };
+    if (type === "nombres") c = { bonus_pile: 200 };
+    if (type === "ralliements") c = { pts_reste: 2, pts_retrait: 40, pts_ralliement: 40, bonus_rallie: 60 };
+    if (type === "top") c = { places: 5, pts_place: 30, pts_present: 10, pts_pct: 20, pente_pct: 10 };
+    if (lienManuel(lien)) c = { pct_ajout: 5 };
+    if (lienFixe(lien)) c = { points_fixes: 100 };
     if (lien === "nb_officiels") c = { unite: "candidats", pente: 20, decimales: 0, min: 0, max: 60 };
     if (lien === "blanc_t1" || lien === "blanc_t2") c.pente = 20;
     if (lien === "blanc_t1" || lien === "blanc_t2") c.max = 30;
@@ -1651,6 +1874,8 @@
 
   function optionsReliees(ed) {
     const lien = ed.config.lien;
+    if (lienManuel(lien)) return optionsRelieesManuelles(ed);
+    if (lienFixe(lien)) return optionsRelieesFixes(ed);
     const avecPct = ed.type === "choix" || ed.type === "oui_non" || ed.type === "classement";
     let html = "<fieldset><legend>Réponses possibles (" + ed.options.length + ")</legend>" +
       '<p class="discret petit">Elles viennent du <a href="#/admin/candidats">tableau des candidats</a>' + (avecPct ? ", avec leurs cotes" : "") +
@@ -1666,6 +1891,53 @@
           (avecPct ? '<td class="num">' + (o.pct === null || o.pct === undefined ? '<span class="discret">à compléter</span>' : pctTxt(o.pct)) + '</td><td><span class="gain-apercu">' + apercuGain(ed, o.pct) + "</span></td>" : "") + "</tr>").join("") +
         "</tbody></table></div>";
     }
+    return html + "</fieldset>";
+  }
+
+  // Réponses venues du tableau, cotes saisies dans le pari : prochain désistement, prochaine candidature,
+  // entartage, Boulet des signatures.
+  function optionsRelieesManuelles(ed) {
+    const lien = ed.config.lien;
+    const fige = ed.nbParieurs > 0;
+    const explications = {
+      boulet_parrainages: "Les candidats en lice à l’ouverture du pari. Résultat : celui qui a le moins de parrainages parmi ceux qui ne se sont pas retirés avant la clôture, dès que la liste officielle est cochée dans le tableau.",
+    };
+    let html = "<fieldset><legend>Réponses possibles (" + ed.options.length + ")</legend>" +
+      '<p class="discret petit">' + esc(explications[lien] || "") + " La liste se remet à jour à chaque enregistrement. Les cotes se saisissent ici : probabilité de 1 à 99 %, environ 100 % au total." +
+      (fige ? " Des joueurs ont parié : les cotes sont figées." : "") + "</p>";
+    if (!ed.options.length) {
+      html += '<p class="discret">Les réponses apparaîtront à l’enregistrement.</p>';
+    } else {
+      const total = Math.round(ed.options.reduce((t, o) => t + (Number(String(o.pct).replace(",", ".")) || 0), 0) * 10) / 10;
+      html += '<p class="petit">Total des cotes : <strong id="total-cotes">' + pctTxt(total) + "</strong></p>" +
+        '<div class="defile"><table class="admin-table"><thead><tr><th>Réponse</th><th>Probabilité</th><th>Gain</th></tr></thead><tbody>' +
+        ed.options.map((o, i) => "<tr><td>" + esc(o.label) + '</td><td class="pct"><input type="number" min="1" max="99" step="0.5" value="' + esc(o.pct === null || o.pct === undefined ? "" : o.pct) + '" data-edopt="pct" data-i="' + i + '" data-cle="opt-p-' + i + '" aria-label="Probabilité de ' + esc(o.label) + '"' + (fige ? " disabled" : "") + "></td>" +
+          '<td><span class="gain-apercu" id="apercu-' + i + '">' + apercuGain(ed, o.pct) + "</span></td></tr>").join("") +
+        "</tbody></table></div>";
+    }
+    if (lien === "candidature" || lien === "entartage") {
+      html += '<label class="champ" style="max-width:20rem;margin-top:1rem"><span>Cote d’un nom ajouté en cours de pari</span><input type="number" min="1" max="99" step="0.5" value="' + esc(ed.config.pct_ajout === undefined ? 5 : ed.config.pct_ajout) + '" data-edcfg="pct_ajout"' + (fige ? " disabled" : "") + "><small>Après le premier pari, les cotes sont figées : un nouveau nom reçoit cette cote.</small></label>";
+    }
+    return html + "</fieldset>";
+  }
+
+  // Réponses venues du tableau, sans cotes : prochain désistement, prochaine candidature, entartage.
+  function optionsRelieesFixes(ed) {
+    const lien = ed.config.lien;
+    const fige = ed.nbParieurs > 0;
+    const explications = {
+      desistement: "Les candidats en lice à l’ouverture du pari, et « Personne avant la clôture ». Le pari se clôt tout seul quand tu saisis une date de retrait pour l’un d’eux dans le tableau.",
+      candidature: "Les pressentis du tableau, et « Personne avant la clôture ». Un pressenti ajouté pendant que le pari est ouvert entre dans la liste. Le pari se clôt tout seul quand tu passes l’un d’eux en « Déclaré ».",
+      entartage: "Tous les noms du tableau, même retirés ou pressentis. Un nom ajouté pendant que le pari est ouvert entre dans la liste. Tu clos le pari à la date de l’entartage et tu saisis le résultat.",
+    };
+    let html = "<fieldset><legend>Points et réponses possibles</legend>" +
+      '<p class="discret petit">Pas de cote : aucun sondage ne porte sur ces événements. Chaque bonne réponse rapporte le même nombre de points.</p>' +
+      '<label class="champ" style="max-width:20rem"><span>Points d’une bonne réponse</span><input type="number" min="1" max="300" step="1" value="' + esc(ed.config.points_fixes === undefined ? 100 : ed.config.points_fixes) + '" data-edcfg="points_fixes"' + (fige ? " disabled" : "") + ">" +
+      (fige ? "<small>Des joueurs ont parié : les points sont figés.</small>" : "") + "</label>" +
+      '<p class="discret petit">' + esc(explications[lien] || "") + " La liste se remet à jour à chaque enregistrement.</p>";
+    html += ed.options.length
+      ? '<p class="petit">' + pluriel(ed.options.length, "réponse possible", "réponses possibles") + " : " + ed.options.map((o) => esc(o.label)).join(", ") + ".</p>"
+      : '<p class="discret">Les réponses apparaîtront à l’enregistrement.</p>';
     return html + "</fieldset>";
   }
 
@@ -1688,10 +1960,17 @@
     const courts = { declare: "Déclaré", pressenti: "Pressenti", officiel: "Officiel", non_retenu: "Non retenu", retire: "Retiré" };
     const statut = '<select data-tab="statut" aria-label="Statut' + esc(c.nom ? " de " + c.nom : "") + '">' + Object.keys(courts).map((k) => '<option value="' + k + '"' + (k === c.statut ? " selected" : "") + ">" + courts[k] + "</option>").join("") + "</select>";
     const bord = '<select data-tab="bord" aria-label="Bord politique' + esc(c.nom ? " de " + c.nom : "") + '"><option value="">Non renseigné</option>' + Object.keys(BORDS).map((k) => '<option value="' + k + '"' + (k === c.bord ? " selected" : "") + ">" + BORDS[k] + "</option>").join("") + "</select>";
+    const jourFr = (v) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.slice(8, 10) + "/" + v.slice(5, 7) + "/" + v.slice(0, 4) : "");
+    const date = (k, titre) => '<td class="date-cand"><input type="text" inputmode="numeric" placeholder="jj/mm/aaaa" maxlength="10" value="' + esc(jourFr(c[k])) + '" data-tab="' + k + '" aria-label="' + esc(titre + (c.nom ? " de " + c.nom : "")) + '"></td>';
+    const autres = ((S.tableau && S.tableau.candidats) || []).filter((x) => x.id !== c.id && x.statut !== "pressenti").sort((a, b) => a.nom.localeCompare(b.nom));
+    const rallie = '<select data-tab="rallie_a" aria-label="Rallié à' + esc(c.nom ? ", pour " + c.nom : "") + '"><option value="">Personne</option>' +
+      autres.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === c.rallie_a ? " selected" : "") + ">" + esc(x.nom) + "</option>").join("") + "</select>";
     return '<tr data-ligne-cand="' + esc(c.id || "") + '" data-nom-cand="' + esc(c.nom || "") + '" class="statut-' + esc(c.statut) + (nouveau ? " nouveau" : "") + '">' +
       '<td><input type="text" value="' + esc(c.nom || "") + '" data-tab="nom" maxlength="80" aria-label="Nom" placeholder="Nom du candidat"></td>' +
       '<td><input type="text" value="' + esc(c.parti || "") + '" data-tab="parti" maxlength="120" aria-label="Parti' + esc(c.nom ? " de " + c.nom : "") + '"></td>' +
       "<td>" + statut + "</td><td>" + bord + "</td>" +
+      date("date_declaration", "Date de déclaration") + date("date_retrait", "Date de retrait") + "<td>" + rallie + "</td>" +
+      '<td class="pct"><input type="number" inputmode="numeric" step="1" min="0" max="5000" value="' + esc(val(c.parrainages)) + '" data-tab="parrainages" aria-label="Parrainages' + esc(c.nom ? " de " + c.nom : "") + '"></td>' +
       num("cote_parrainages", 1, 99, "Cote des 500 signatures") + num("intention_t1", 0, 100, "Intention de vote au 1er tour") +
       num("intention_t2", 0, 100, "Intention de vote au 2nd tour") + num("score_t1", 0, 100, "Score au 1er tour") + num("score_t2", 0, 100, "Score au 2nd tour") +
       '<td class="actions"><button type="button" class="bouton-lien" data-action="supprimer-candidat">Supprimer</button></td></tr>';
@@ -1732,11 +2011,13 @@
         ? "Qualifiés pour le 2nd tour, d’après les scores du 1er tour : " + esc(finalistes[0]) + " et " + esc(finalistes[1]) + "."
         : "Les deux qualifiés pour le 2nd tour seront les deux meilleurs scores du 1er tour.") +
       " Le bord politique sert aux sons joués quand un joueur choisit ce candidat.</p>" +
+      '<p class="petit discret">Dates au format jj/mm/aaaa. Une date de retrait passe le candidat en « Retiré » ; « Retiré » sans date prend la date du jour. Un pressenti passé en « Déclaré » sans date est déclaré du jour. ' +
+      "Si un retrait ou une déclaration clôt un pari ouvert (prochain désistement, prochaine candidature), une confirmation t’est demandée avant d’enregistrer. Les parrainages servent aux paris des signatures, une fois la liste officielle cochée.</p>" +
       '<div class="defile"><table class="admin-table tableau-candidats"><thead><tr>' +
-      "<th>Candidat</th><th>Parti</th><th>Statut</th><th>Bord</th>" +
+      "<th>Candidat</th><th>Parti</th><th>Statut</th><th>Bord</th><th>Déclaré le</th><th>Retiré le</th><th>Rallié à</th><th class=\"num\">Parrainages</th>" +
       '<th class="num">Cote 500 sig.</th><th class="num">Intentions T1</th><th class="num">Intentions T2</th><th class="num">Score T1</th><th class="num">Score T2</th><th></th>' +
       "</tr></thead><tbody>" + liste.map((c) => ligneCandidat(c, false)).join("") +
-      '</tbody><tfoot><tr><th colspan="5">Total</th>' +
+      '</tbody><tfoot><tr><th colspan="9">Total</th>' +
       ["intention_t1", "intention_t2", "score_t1", "score_t2"].map((k) => '<th class="num" data-total="' + k + '">' + pctTxt(somme(k)) + "</th>").join("") + "<th></th></tr></tfoot></table></div>";
 
     // Hors candidats
@@ -1828,6 +2109,7 @@
       const v = (k) => tr.querySelector('[data-tab="' + k + '"]').value;
       return {
         id: tr.dataset.ligneCand, nom: v("nom"), parti: v("parti"), statut: v("statut"), bord: v("bord"),
+        date_declaration: v("date_declaration"), date_retrait: v("date_retrait"), rallie_a: v("rallie_a"), parrainages: v("parrainages"),
         cote_parrainages: v("cote_parrainages"), intention_t1: v("intention_t1"), intention_t2: v("intention_t2"), score_t1: v("score_t1"), score_t2: v("score_t2"),
       };
     });
@@ -1870,7 +2152,7 @@
   }
 
   function editeurOptions(ed, e) {
-    const avecPct = ed.type !== "vote" && ed.type !== "scores";
+    const avecPct = ["vote", "scores", "nombres", "ralliements", "top"].indexOf(ed.type) < 0;
     const dejaLa = {};
     ed.options.forEach((o) => { dejaLa[o.id] = true; });
     const candidatsLibres = e.candidats.filter((c) => !dejaLa[c.id]);
@@ -1899,19 +2181,35 @@
     return html;
   }
 
-  function vueResultat(id) {
+  async function vueResultat(id) {
     const e = S.etat;
     const p = e.paris.find((x) => x.id === id);
     if (!p) { rendre('<div class="message message-erreur">Pari introuvable.</div>'); return; }
+    const lien = (p.config || {}).lien;
+    // Pari relié : ce que le tableau donne comme résultat, pour le montrer et pré-remplir le formulaire.
+    S.apercus = S.apercus || {};
+    if (lien && !S.apercus[id]) {
+      try { S.apercus[id] = await api("/api/jeu/admin/apercu-resultat?pari=" + encodeURIComponent(id)); } catch (err) { S.apercus[id] = { relie: true, resultat: null }; }
+    }
+    const apercu = lien ? S.apercus[id] : null;
     if (!S.resolution[id]) {
-      const r = p.resultat ? copie(p.resultat) : null;
-      S.resolution[id] = r || { choix: { option: null }, oui_non: { oui: [] }, classement: { ordre: [] }, estimation: { valeur: "" }, scores: { valeurs: {} }, vote: { pourcentages: {} } }[p.type];
+      const r = p.resultat ? copie(p.resultat) : apercu && apercu.resultat ? copie(apercu.resultat) : null;
+      S.resolution[id] = r || { choix: { option: null }, oui_non: { oui: [] }, classement: { ordre: [] }, estimation: { valeur: "" }, scores: { valeurs: {} },
+        nombres: { valeurs: {} }, ralliements: { issues: {}, rallies: {} }, top: { ordre: [], valeurs: {} }, vote: { pourcentages: {} } }[p.type];
     }
     const r = S.resolution[id];
     let html = '<a class="retour" href="#/admin/paris">' + ICONES.retour + "Tous les paris</a><h1>Résultat : " + esc(p.titre) + "</h1>";
-    if (p.etat !== "clos" && p.etat !== "resolu") html += '<div class="message message-erreur">Ce pari n’est pas encore clos. Le résultat pourra être saisi après le ' + heure(dms(p.cloture)) + ".</div>";
+    if (p.etat !== "clos" && p.etat !== "resolu") html += '<div class="message message-erreur">Ce pari n’est pas encore clos. Le résultat pourra être saisi après le ' + heure(dms(p.cloture)) + ". Pour le clore maintenant, utilise le bouton Clore de la liste des paris.</div>";
     html += '<p class="discret">' + pluriel(p.nbParieurs, "joueur a parié", "joueurs ont parié") + ". En enregistrant, les points de chacun sont calculés. Tu pourras corriger le résultat ensuite : tout sera recalculé.</p>";
-    if (p.config && p.config.lien) html += '<div class="message message-info">Ce pari est relié au tableau des candidats : son résultat est calculé tout seul dès que tu coches l’étape correspondante dans le <a href="#/admin/candidats">tableau</a>. Un résultat saisi ici sera remplacé par celui du tableau.</div>';
+    if (lien && apercu && apercu.manuel) {
+      html += '<div class="message message-info">Ce pari est relié au tableau pour sa liste de noms, mais son résultat se saisit ici.</div>';
+    } else if (lien) {
+      html += '<div class="message message-info">Ce pari est relié au <a href="#/admin/candidats">tableau des candidats</a> : son résultat est calculé tout seul. ' +
+        (apercu && apercu.resultat ? "D’après le tableau, le résultat est celui pré-rempli ci-dessous. Il est appliqué automatiquement ; le bouton ci-dessous l’applique tout de suite."
+          : "Le tableau ne donne pas encore de résultat : " + esc(conditionResultat(lien)) + ".") +
+        " Un résultat saisi à la main ici serait remplacé par celui du tableau dès qu’il en donne un : corrige plutôt le tableau.</div>" +
+        '<p><button type="button" class="bouton bouton-clair" data-action="synchroniser">Appliquer le tableau maintenant</button></p>';
+    }
 
     if (p.type === "choix") {
       html += '<div class="bulletins" role="radiogroup" aria-label="Bonne réponse">' + p.options.map((o) =>
@@ -1936,6 +2234,28 @@
       html += '<p>Le score officiel de chaque candidat, en % des suffrages exprimés.</p><div class="defile"><table class="admin-table"><tbody>' + p.options.map((o) =>
         "<tr><td>" + esc(o.label) + '</td><td class="pct"><input type="number" step="0.01" min="0" max="100" value="' + esc((r.valeurs || {})[o.id] !== undefined ? r.valeurs[o.id] : "") + '" data-input="res-score" data-pari="' + esc(p.id) + '" data-option="' + esc(o.id) + '" aria-label="Score de ' + esc(o.label) + '"></td></tr>'
       ).join("") + "</tbody></table></div>";
+    } else if (p.type === "nombres") {
+      html += '<p>Le nombre réel de chaque candidat, 0 s’il n’en a aucun.</p><div class="defile"><table class="admin-table"><tbody>' + p.options.map((o) =>
+        "<tr><td>" + esc(o.label) + '</td><td class="pct"><input type="number" step="1" min="0" value="' + esc((r.valeurs || {})[o.id] !== undefined ? r.valeurs[o.id] : "") + '" data-input="res-nombre" data-pari="' + esc(p.id) + '" data-option="' + esc(o.id) + '" aria-label="Nombre de ' + esc(o.label) + '"></td></tr>'
+      ).join("") + "</tbody></table></div>";
+    } else if (p.type === "ralliements") {
+      const rallies = (e.candidats || []).filter((x) => x.statut !== "pressenti").sort((a, b) => a.nom.localeCompare(b.nom));
+      html += '<p>Pour chaque candidat, ce qui s’est passé avant la clôture du pari.</p><div class="defile"><table class="admin-table"><thead><tr><th>Candidat</th><th>Issue</th><th>Rallié à</th></tr></thead><tbody>' + p.options.map((o) => {
+        const v = (r.issues || {})[o.id] || "reste";
+        return "<tr><td>" + esc(o.label) + '</td><td><select data-input="res-issue" data-pari="' + esc(p.id) + '" data-option="' + esc(o.id) + '" aria-label="Issue pour ' + esc(o.label) + '">' +
+          Object.keys(ISSUES).map((k) => '<option value="' + k + '"' + (k === v ? " selected" : "") + ">" + ISSUES[k] + "</option>").join("") + "</select></td><td>" +
+          (v === "ralliement" ? '<select data-input="res-rallie" data-pari="' + esc(p.id) + '" data-option="' + esc(o.id) + '" aria-label="Rallié à"><option value="">Choisir…</option>' +
+            rallies.filter((x) => x.id !== o.id).map((x) => '<option value="' + esc(x.id) + '"' + ((r.rallies || {})[o.id] === x.id ? " selected" : "") + ">" + esc(x.nom) + "</option>").join("") + "</select>" : "") + "</td></tr>";
+      }).join("") + "</tbody></table></div>";
+    } else if (p.type === "top") {
+      const places = placesDe(p);
+      html += '<p>Le top du sondage, dans l’ordre, avec le score de chacun pour le bonus.</p>';
+      for (let i = 0; i < places; i++) {
+        const choisi = (r.ordre || [])[i] || "";
+        html += '<div class="grille-2"><label class="champ"><span>Place ' + (i + 1) + '</span><select data-input="res-place" data-pari="' + esc(p.id) + '" data-i="' + i + '"><option value="">Choisir</option>' +
+          p.options.map((o) => '<option value="' + esc(o.id) + '"' + (choisi === o.id ? " selected" : "") + ">" + esc(o.label) + "</option>").join("") + "</select></label>" +
+          '<label class="champ"><span>Score</span><input type="number" step="0.1" min="0" max="100" value="' + esc(choisi && (r.valeurs || {})[choisi] !== undefined ? r.valeurs[choisi] : "") + '" data-input="res-top-pct" data-pari="' + esc(p.id) + '" data-option="' + esc(choisi) + '"' + (choisi ? "" : " disabled") + ' aria-label="Score de la place ' + (i + 1) + '"></label></div>';
+      }
     } else if (p.type === "vote") {
       html += '<p>Facultatif : les pourcentages officiels de chaque candidat. Ils s’affichent aux joueurs et servent au trophée du Grand Déçu (pour le 1er tour). Laisse vide ce que tu ne connais pas.</p>' +
         '<div class="defile"><table class="admin-table"><tbody>' + p.options.map((o) =>
@@ -1945,6 +2265,90 @@
     html += '<div class="action-pari">' + (p.etat === "resolu" ? '<button type="button" class="bouton-lien" data-action="annuler-resultat" data-pari="' + esc(p.id) + '">Annuler le résultat</button>' : "<span></span>") +
       '<button type="button" class="bouton bouton-rouge" data-action="enregistrer-resultat" data-pari="' + esc(p.id) + '"' + (p.etat === "clos" || p.etat === "resolu" ? "" : " disabled") + ">Enregistrer le résultat et calculer les points</button></div>";
     rendre(html);
+  }
+
+  function conditionResultat(lien) {
+    if (lien === "parrainages" || lien === "nb_officiels" || lien === "parrainages_nb" || lien === "boulet_parrainages") return "coche « La liste officielle est publiée » et saisis les parrainages dans le tableau";
+    if (lien === "desistement") return "saisis la date de retrait du candidat dans le tableau, ou attends la clôture pour « Personne avant la clôture »";
+    if (lien === "candidature") return "passe le pressenti en « Déclaré » dans le tableau, ou attends la clôture pour « Personne avant la clôture »";
+    if (lien === "ralliements") return "le résultat se calcule à la clôture, d’après les dates de retrait et les ralliements du tableau";
+    if (/_t2$|^elu$/.test(lien)) return "coche « Les résultats du 2nd tour sont définitifs » dans le tableau";
+    return "coche « Les résultats du 1er tour sont définitifs » dans le tableau";
+  }
+
+  // ---------- Guildes : nom, couleur et fausses pubs ----------
+  async function adminGuildes() {
+    const res = await api("/api/jeu/admin/guildes");
+    return '<p class="discret">Chaque joueur ne voit que les pubs de sa propre guilde : entre les paris de l’accueil, et dans une fenêtre une fois par visite. Images PNG, JPEG, WebP ou GIF animé, 5 Mo au plus chacune, 30 par guilde.</p>' +
+      res.guildes.map((g) =>
+        '<div class="carte carte-guilde" data-guilde="' + esc(g.id) + '" style="--c:' + esc(g.couleur) + '">' +
+        '<div class="grille-2"><label class="champ"><span>Nom</span><input type="text" maxlength="80" value="' + esc(g.nom) + '" data-guilde-champ="nom"></label>' +
+        '<div class="ligne" style="align-items:flex-end;gap:1rem"><label class="champ" style="margin:0"><span>Couleur</span><input type="color" value="' + esc(g.couleur || "#5A6A85") + '" data-guilde-champ="couleur"></label>' +
+        '<button type="button" class="bouton bouton-petit bouton-clair" data-action="guilde-sauver">Enregistrer</button></div></div>' +
+        '<p class="petit discret">' + pluriel(g.membres, "membre") + ", " + pluriel(g.pubs.length, "pub") + ".</p>" +
+        (g.pubs.length ? '<div class="galerie-pubs">' + g.pubs.map((pu) =>
+          '<figure><img src="' + esc(pu.url) + '" alt="Pub de la guilde ' + esc(g.nom) + '" loading="lazy"><figcaption><button type="button" class="bouton-lien" data-action="guilde-pub-supprimer" data-fichier="' + esc(pu.fichier) + '">Supprimer</button></figcaption></figure>').join("") + "</div>" : "") +
+        '<div class="ligne"><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple data-guilde-fichiers aria-label="Images à ajouter pour ' + esc(g.nom) + '">' +
+        '<button type="button" class="bouton bouton-petit" data-action="guilde-pub-ajouter">Ajouter</button></div></div>'
+      ).join("");
+  }
+
+  // ---------- Guide d'administration : le fichier guide-admin.md, mis en page ----------
+  async function adminGuide() {
+    let texte = "";
+    try {
+      const r = await fetch("guide-admin.md", { cache: "no-cache" });
+      texte = await r.text();
+    } catch (err) {
+      return '<div class="message message-erreur">Le guide n’a pas pu être chargé.</div>';
+    }
+    return '<div class="guide-admin regles">' + mdEnHtml(texte) + "</div>";
+  }
+
+  // Markdown réduit : titres, paragraphes, listes, tableaux, gras, code et liens.
+  function mdEnHtml(md) {
+    const enLigne = (t) => esc(t)
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/\[([^\]]+)\]\((#[^)\s]*|https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>');
+    const lignes = md.replace(/\r/g, "").split("\n");
+    let html = "";
+    let i = 0;
+    while (i < lignes.length) {
+      const l = lignes[i];
+      if (!l.trim()) { i++; continue; }
+      const t = l.match(/^(#{1,4})\s+(.*)$/);
+      if (t) {
+        const niveau = Math.min(4, t[1].length + 1);
+        const ancre = norm(t[2]).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        html += "<h" + niveau + ' id="g-' + ancre + '">' + enLigne(t[2]) + "</h" + niveau + ">";
+        i++;
+        continue;
+      }
+      if (/^\|/.test(l)) {
+        const rangs = [];
+        while (i < lignes.length && /^\|/.test(lignes[i])) { rangs.push(lignes[i]); i++; }
+        const cellules = (r) => r.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+        const corps = rangs.filter((r) => !/^\|[\s:|-]+\|?$/.test(r));
+        html += '<div class="defile"><table class="table-joueurs"><thead><tr>' + cellules(corps[0]).map((c) => "<th>" + enLigne(c) + "</th>").join("") + "</tr></thead><tbody>" +
+          corps.slice(1).map((r) => "<tr>" + cellules(r).map((c) => "<td>" + enLigne(c) + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>";
+        continue;
+      }
+      if (/^\s*[-*]\s+/.test(l) || /^\s*\d+\.\s+/.test(l)) {
+        const ordonnee = /^\s*\d+\./.test(l);
+        const items = [];
+        while (i < lignes.length && (/^\s*[-*]\s+/.test(lignes[i]) || /^\s*\d+\.\s+/.test(lignes[i]))) {
+          items.push(lignes[i].replace(/^\s*([-*]|\d+\.)\s+/, ""));
+          i++;
+        }
+        html += (ordonnee ? "<ol>" : "<ul>") + items.map((x) => "<li>" + enLigne(x) + "</li>").join("") + (ordonnee ? "</ol>" : "</ul>");
+        continue;
+      }
+      const para = [];
+      while (i < lignes.length && lignes[i].trim() && !/^(#{1,4}\s|\||\s*[-*]\s+|\s*\d+\.\s+)/.test(lignes[i])) { para.push(lignes[i].trim()); i++; }
+      html += "<p>" + enLigne(para.join(" ")) + "</p>";
+    }
+    return html;
   }
 
   async function adminInvitations() {
@@ -2028,16 +2432,41 @@
       const i = s.ordre.indexOf(el.dataset.option);
       if (i >= 0) {
         s.ordre.splice(i, 1);
+        if (s.valeurs) delete s.valeurs[el.dataset.option];
         Son.pop();
-      } else if (s.ordre.length < (Number(p.config.places) || 3)) {
+      } else if (s.ordre.length < placesDe(p)) {
         s.ordre.push(el.dataset.option);
         sonCandidat(el.dataset.option);
       }
       rafraichirPari(p);
     },
+    ral: (el) => {
+      const p = pariCourant(el);
+      const s = saisieDe(p);
+      s.choix = s.choix || {};
+      s.rallies = s.rallies || {};
+      const id = el.dataset.option;
+      if (s.choix[id] === el.dataset.val) { delete s.choix[id]; delete s.rallies[id]; }
+      else {
+        s.choix[id] = el.dataset.val;
+        if (el.dataset.val !== "ralliement") delete s.rallies[id];
+      }
+      Son.pop();
+      rafraichirPari(p);
+    },
+    "ral-effacer": (el) => {
+      const p = pariCourant(el);
+      const s = saisieDe(p);
+      s.choix = {};
+      s.rallies = {};
+      rafraichirPari(p);
+    },
     "vider-place": (el) => {
       const p = pariCourant(el);
-      saisieDe(p).ordre.splice(Number(el.dataset.i), 1);
+      const s = saisieDe(p);
+      const parti = s.ordre[Number(el.dataset.i)];
+      s.ordre.splice(Number(el.dataset.i), 1);
+      if (s.valeurs && parti) delete s.valeurs[parti];
       rafraichirPari(p);
     },
     enregistrer: async (el) => {
@@ -2140,6 +2569,73 @@
       notifier("Pari supprimé.");
       location.hash = "#/admin/paris";
     },
+    "guilde-sauver": async (el) => {
+      const carte = el.closest("[data-guilde]");
+      const v = (k) => carte.querySelector('[data-guilde-champ="' + k + '"]').value;
+      await api("/api/jeu/admin/guilde-maj", { method: "POST", body: { id: carte.dataset.guilde, nom: v("nom"), couleur: v("couleur") } });
+      invalider();
+      await chargerEtat(true);
+      notifier("Guilde enregistrée.");
+      vueAdmin("guildes");
+    },
+    "guilde-pub-ajouter": async (el) => {
+      const carte = el.closest("[data-guilde]");
+      const champ = carte.querySelector("[data-guilde-fichiers]");
+      if (!champ.files.length) throw new Error("Choisis d’abord une ou plusieurs images.");
+      const donnees = new FormData();
+      donnees.append("id", carte.dataset.guilde);
+      Array.prototype.forEach.call(champ.files, (f) => donnees.append("fichiers", f));
+      el.disabled = true;
+      try {
+        await api("/api/jeu/admin/guilde-pub", { method: "POST", body: donnees });
+      } finally {
+        el.disabled = false;
+      }
+      invalider();
+      await chargerEtat(true);
+      notifier(pluriel(champ.files.length, "pub ajoutée", "pubs ajoutées") + ".");
+      vueAdmin("guildes");
+    },
+    "guilde-pub-supprimer": async (el) => {
+      if (!confirm("Supprimer cette pub ?")) return;
+      const carte = el.closest("[data-guilde]");
+      await api("/api/jeu/admin/guilde-pub-supprimer", { method: "POST", body: { id: carte.dataset.guilde, fichier: el.dataset.fichier } });
+      invalider();
+      await chargerEtat(true);
+      notifier("Pub supprimée.");
+      vueAdmin("guildes");
+    },
+    "fermer-pub": () => fermerPub(),
+    "clore-pari": async (el) => {
+      const p = pariCourant(el);
+      if (!confirm("Clore maintenant le pari « " + p.titre + " » ?\n\nPlus personne ne pourra parier, et les paris de tout le monde seront dévoilés.")) return;
+      const res = await api("/api/jeu/admin/clore", { method: "POST", body: { pari: p.id } });
+      invalider();
+      await chargerEtat(true);
+      notifier("Pari clos. " + texteBilan(res.bilan));
+      vueAdmin("paris");
+    },
+    "clore-anticipee": async () => {
+      const ed = S.edition;
+      const quand = ed.cloture_anticipee;
+      if (!quand || (ed.datesInvalides && ed.datesInvalides.cloture_anticipee)) throw new Error("Indique une date et une heure valides.");
+      if (!confirm("Clore le pari « " + ed.titre + " » au " + heure(dms(quand)) + " ?\n\nLes réponses données après cette date ne compteront pas, et les paris de tout le monde seront dévoilés.")) return;
+      const res = await api("/api/jeu/admin/clore", { method: "POST", body: { pari: ed.id, date: quand } });
+      S.edition = null;
+      invalider();
+      await chargerEtat(true);
+      notifier("Pari clos." + (res.rembobines ? " " + pluriel(res.rembobines, "réponse ramenée", "réponses ramenées") + " à la date de clôture." : "") + " " + texteBilan(res.bilan));
+      location.hash = "#/admin/paris";
+    },
+    synchroniser: async () => {
+      const res = await api("/api/jeu/admin/synchroniser", { method: "POST" });
+      S.apercus = {};
+      S.resolution = {};
+      invalider();
+      await chargerEtat(true);
+      notifier(texteBilan(res.bilan));
+      location.hash = "#/admin/paris";
+    },
     "res-choix": (el) => {
       S.resolution[el.dataset.pari].option = el.dataset.option;
       vueResultat(el.dataset.pari);
@@ -2163,6 +2659,7 @@
       try {
         const res = await api("/api/jeu/admin/resoudre", { method: "POST", body: { pari: id, resultat: S.resolution[id] } });
         delete S.resolution[id];
+        if (S.apercus) delete S.apercus[id];
         invalider();
         await chargerEtat(true);
         notifier("Résultat enregistré : " + pluriel(res.pronos, "pari recalculé", "paris recalculés") + ".");
@@ -2184,12 +2681,26 @@
     "enregistrer-tableau": async (el) => {
       el.disabled = true;
       try {
-        const res = await api("/api/jeu/admin/tableau", { method: "POST", body: lireTableau() });
+        const corps = lireTableau();
+        let res = await api("/api/jeu/admin/tableau", { method: "POST", body: corps });
+        // Un retrait ou une déclaration va clore un pari ouvert : l'admin confirme, sinon rien n'est enregistré.
+        if (res.aConfirmer) {
+          const lignes = res.aConfirmer.map((i) => "« " + i.titre + " » sera clos au " + jour(dms(i.cloture)) + " (" + (i.quoi === "retrait" ? "retrait" : "déclaration") + " de " + i.candidats.join(" et ") + ").");
+          const message = "Attention, ça va clore " + (lignes.length > 1 ? "des paris" : "un pari") + " :\n\n" + lignes.join("\n") +
+            "\n\nLes réponses données ce jour-là ou après ne compteront pas, et le résultat sera calculé tout de suite.\n\nValider ?";
+          if (!confirm(message)) {
+            el.disabled = false;
+            notifier("Rien n’a été enregistré.");
+            return;
+          }
+          corps.confirmer = true;
+          res = await api("/api/jeu/admin/tableau", { method: "POST", body: corps });
+        }
         S.tableau = res;
         S.tableauFrais = true;
         invalider();
         await chargerEtat(true);
-        notifier("Tableau enregistré. " + texteBilan(res.bilan));
+        notifier("Tableau enregistré. " + (res.bilan && res.bilan.clos ? pluriel(res.bilan.clos, "pari clos", "paris clos") + ". " : "") + texteBilan(res.bilan));
         vueAdmin("candidats");
       } catch (err) {
         el.disabled = false;
@@ -2200,7 +2711,7 @@
       const tbody = app.querySelector(".tableau-candidats tbody");
       if (!tbody) return;
       const tmp = document.createElement("tbody");
-      tmp.innerHTML = ligneCandidat({ id: "", nom: "", parti: "", statut: "declare", bord: "" }, true);
+      tmp.innerHTML = ligneCandidat({ id: "", nom: "", parti: "", statut: "declare", bord: "", date_declaration: null, date_retrait: null, rallie_a: null, parrainages: null }, true);
       const tr = tmp.firstChild;
       tbody.insertBefore(tr, tbody.firstChild);
       tr.querySelector('[data-tab="nom"]').focus();
@@ -2338,7 +2849,65 @@
       // Le menu déclenche « input » puis « change » : un seul son.
       if (s[el.dataset.champ] !== el.value && el.value) sonCandidat(el.value);
       s[el.dataset.champ] = el.value;
+      // Un nom choisi dans la liste remplace le choix libre.
+      if (el.value) {
+        delete s[el.dataset.champ + "_libre"];
+        const libre = app.querySelector('[data-input="vote-libre"][data-champ="' + el.dataset.champ + '"]');
+        if (libre) libre.value = "";
+      }
       majBarreAction(p);
+    },
+    "vote-libre": (el) => {
+      const p = pariCourant(el);
+      const s = saisieDe(p);
+      s[el.dataset.champ + "_libre"] = el.value;
+      if (el.value.trim()) {
+        s[el.dataset.champ] = "";
+        const menu = app.querySelector('[data-input="vote"][data-champ="' + el.dataset.champ + '"]');
+        if (menu) menu.value = "";
+      }
+      majBarreAction(p);
+    },
+    nombre: (el) => {
+      const p = pariCourant(el);
+      const s = saisieDe(p);
+      s.valeurs = s.valeurs || {};
+      if (el.value === "") delete s.valeurs[el.dataset.option];
+      else s.valeurs[el.dataset.option] = el.value;
+      majBarreAction(p);
+    },
+    "ral-vers": (el) => {
+      const p = pariCourant(el);
+      const s = saisieDe(p);
+      s.rallies = s.rallies || {};
+      if (el.value) s.rallies[el.dataset.option] = el.value;
+      else delete s.rallies[el.dataset.option];
+      majBarreAction(p);
+    },
+    "top-pct": (el) => {
+      const p = pariCourant(el);
+      const s = saisieDe(p);
+      s.valeurs = s.valeurs || {};
+      if (el.value === "") delete s.valeurs[el.dataset.option];
+      else s.valeurs[el.dataset.option] = el.value;
+      majBarreAction(p);
+    },
+    "res-nombre": (el) => {
+      const r = S.resolution[el.dataset.pari];
+      r.valeurs = r.valeurs || {};
+      if (el.value === "") delete r.valeurs[el.dataset.option];
+      else r.valeurs[el.dataset.option] = el.value;
+    },
+    "res-issue": (el) => {
+      const r = S.resolution[el.dataset.pari];
+      r.issues = r.issues || {};
+      r.issues[el.dataset.option] = el.value;
+      vueResultat(el.dataset.pari);
+    },
+    "res-rallie": (el) => {
+      const r = S.resolution[el.dataset.pari];
+      r.rallies = r.rallies || {};
+      r.rallies[el.dataset.option] = el.value;
     },
     score: (el) => {
       const p = pariCourant(el);
@@ -2362,6 +2931,13 @@
       const r = S.resolution[el.dataset.pari];
       r.ordre = r.ordre || [];
       r.ordre[Number(el.dataset.i)] = el.value;
+      if (app.querySelector('[data-input="res-top-pct"]')) vueResultat(el.dataset.pari);
+    },
+    "res-top-pct": (el) => {
+      const r = S.resolution[el.dataset.pari];
+      r.valeurs = r.valeurs || {};
+      if (el.value === "") delete r.valeurs[el.dataset.option];
+      else r.valeurs[el.dataset.option] = el.value;
     },
     "res-valeur": (el) => { S.resolution[el.dataset.pari].valeur = el.value; },
     "tab-num": () => majTotauxTableau(),
@@ -2438,6 +3014,8 @@
         o.pct = el.value === "" ? null : el.value;
         const a = document.getElementById("apercu-" + i);
         if (a) a.textContent = apercuGain(ed, o.pct);
+        const t = document.getElementById("total-cotes");
+        if (t) t.textContent = pctTxt(Math.round(ed.options.reduce((x, y) => x + (Number(String(y.pct).replace(",", ".")) || 0), 0) * 10) / 10);
       } else {
         o.label = el.value;
       }
@@ -2647,6 +3225,10 @@
   // Les navigateurs n'autorisent le son qu'après une première action : la musique démarre au premier clic.
   ["pointerdown", "keydown"].forEach((type) => document.addEventListener(type, () => Musique.appliquer(), { once: true }));
   chargerSons();
+
+  document.getElementById("pub-fermer").addEventListener("click", () => { Son.pop(); fermerPub(); });
+  document.getElementById("pub-fenetre").addEventListener("click", (ev) => { if (ev.target.id === "pub-fenetre") fermerPub(); });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") fermerPub(); });
 
   document.getElementById("promo-ok").addEventListener("click", () => {
     Son.pop();

@@ -1,0 +1,269 @@
+# Guide d'administration de Monsieur Flop
+
+Ce guide décrit le fonctionnement du jeu de bout en bout, du point de vue de l'admin : comment un pari naît, s'ouvre, se ferme et se résout, d'où viennent ses réponses, ses cotes et son résultat, et ce que chaque action dans le tableau des candidats déclenche. Les règles vues par les joueurs sont dans la page **Règles** de l'application.
+
+## Les deux niveaux d'administration
+
+Il existe deux comptes d'administration, qui n'ont pas le même rôle.
+
+| Compte | Où | À quoi il sert |
+|---|---|---|
+| Admin du jeu | Dans l'application : Profil, puis Administration | Paris, cotes, candidats, résultats, guildes et pubs, invitations, joueurs |
+| Superutilisateur PocketBase | Tableau de bord, adresse `/_/` | Mots de passe oubliés, suppression de comptes, sauvegardes, réglages techniques |
+
+Le tableau de bord `/_/` montre tous les pronos, y compris ceux des paris encore ouverts. Le code du jeu ne peut pas l'empêcher. Si l'admin du jeu joue aussi, il vaut mieux qu'il n'ouvre pas les collections `pronos` et `historique` avant les clôtures.
+
+## Les onglets de l'administration
+
+| Onglet | Contenu |
+|---|---|
+| Paris | La liste de tous les paris, avec leur état. Boutons Modifier, Clore et Résultat. Création d'un nouveau pari |
+| Candidats | Le tableau unique des candidats : statuts, dates de déclaration et de retrait, ralliements, parrainages, intentions de vote, scores. Les cases d'avancement du scrutin. Les imports |
+| Guildes | Nom et couleur de chaque guilde, et ses fausses pubs |
+| Invitations | Les codes d'invitation, à usage unique ou de groupe |
+| Joueurs | La liste des joueurs, leur guilde et leur rôle |
+| Guide | Ce guide |
+
+## La vie d'un pari
+
+Un pari passe par six états. L'état se calcule à partir du statut enregistré et des dates d'ouverture et de clôture.
+
+| État | Ce qui le définit | Ce que voient les joueurs |
+|---|---|---|
+| Brouillon | Statut « Brouillon » | Rien : seul l'admin le voit |
+| Bientôt | Publié, date d'ouverture pas encore atteinte | Le pari, ses réponses et ses gains, sans pouvoir parier |
+| Ouvert | Publié, entre l'ouverture et la clôture | Ils parient et changent d'avis autant qu'ils veulent. Les paris des autres restent secrets |
+| Clos | Publié, date de clôture passée, pas de résultat | Les paris de tout le monde sont dévoilés, sauf pour « Mon vote » |
+| Résolu | Résultat enregistré | Le résultat, les points de chacun, les duels |
+
+Un pari clos ne peut pas être rouvert : les pronos de tout le monde ont été dévoilés, chacun pourrait corriger le sien.
+
+### Ce qui se fige au premier pari
+
+Dès qu'un premier joueur a parié, plusieurs choses ne peuvent plus changer :
+
+- le type du pari, son coefficient et son barème, y compris les points fixes des paris sans cote ;
+- les probabilités de chaque réponse ;
+- les réponses choisies par au moins un joueur, qui ne peuvent plus être retirées.
+
+Le titre, la description et les libellés restent modifiables. On peut encore ajouter des réponses à un pari ouvert de type oui ou non, à « Mon vote », au prochain qui se présente et au prochain entarté. Les autres paris à choix ne peuvent plus recevoir de nouvelle réponse, parce que leurs probabilités doivent faire 100 % ensemble.
+
+## Créer et publier un pari
+
+1. Onglet **Paris**, bouton **Nouveau pari**, ou **Modifier** sur un brouillon existant.
+2. Choisis s'il est **relié au tableau des candidats**. Un pari relié prend sa liste de réponses dans le tableau, et souvent ses cotes et son résultat aussi. Un pari non relié se remplit à la main.
+3. Renseigne le titre, la description, l'étape, les dates d'ouverture et de clôture, et le coefficient.
+4. Remplis les cotes si le pari en demande. L'aperçu à côté de chaque cote montre le gain correspondant.
+5. Coche **Publié** et enregistre.
+
+Le jeu refuse la publication si une cote manque, s'il n'y a pas assez de réponses, ou si les cotes d'un pari à choix ne font pas environ 100 %, à 5 points près. Pour un classement, c'est 100 % par place. Ce contrôle de somme ne s'applique pas aux paris reliés, dont les cotes calculées peuvent dépasser 100 % de quelques points.
+
+Les dates se saisissent au format jj/mm/aaaa et hh:mm sur 24 heures, à l'heure de ton appareil. Pour un scrutin, la clôture est à 20:00 le jour du vote, à la fermeture des bureaux.
+
+## Le tableau des candidats
+
+L'onglet **Candidats** est la source unique d'information sur les candidats. Les paris reliés y prennent leurs réponses, leurs cotes et leur résultat.
+
+| Colonne | Rôle |
+|---|---|
+| Statut | Pressenti, Déclaré, Officiel (sur la liste du Conseil constitutionnel), Non retenu, Retiré |
+| Bord | Bord politique, utilisé pour les sons joués quand un joueur choisit ce candidat |
+| Déclaré le | Date de déclaration de candidature |
+| Retiré le | Date de retrait |
+| Rallié à | Le candidat qu'il soutient en se retirant, s'il en soutient un |
+| Parrainages | Nombre de parrainages validés par le Conseil constitutionnel |
+| Cote 500 sig. | Ancienne cote du pari oui ou non des 500 signatures, encore utilisée si ce pari existe |
+| Intentions T1 et T2 | Moyenne des sondages, d'où le jeu calcule les cotes des paris du 1er tour et de l'élu |
+| Score T1 et T2 | Résultats officiels |
+
+### Les règles automatiques des statuts et des dates
+
+À l'enregistrement du tableau, le jeu applique quatre règles :
+
+- une date de retrait fait passer le candidat en « Retiré » ;
+- un candidat passé en « Retiré » sans date prend la date du jour ;
+- un pressenti passé en « Déclaré » ou « Officiel » sans date de déclaration est déclaré du jour ;
+- un pressenti qui reçoit une date de déclaration passe en « Déclaré ».
+
+Pour annuler un retrait saisi par erreur, efface la date de retrait et remets le bon statut. Les dates dans le futur sont refusées, ainsi qu'un retrait antérieur à la déclaration.
+
+### Qui est « en lice » à une date donnée
+
+Plusieurs paris prennent les candidats « en lice » à leur date d'ouverture. Un candidat est en lice ce jour-là s'il remplit trois conditions :
+
+- il n'est pas pressenti ;
+- il s'est déclaré au plus tard ce jour-là, ou sa date de déclaration est inconnue ;
+- il ne s'est pas encore retiré.
+
+Un candidat « Retiré » sans date de retrait compte comme retiré depuis toujours. Les dates sont comptées à minuit, heure de Paris : un retrait le 10 février compte à partir du 10 février à 0 h.
+
+### Les cases d'avancement du scrutin
+
+Sous le tableau, trois cases déclenchent la résolution des paris reliés :
+
+| Case | Paris résolus |
+|---|---|
+| La liste officielle est publiée | Nombre de parrainages, Boulet des signatures, nombre de candidats officiels, ancien pari oui ou non des 500 signatures |
+| Les résultats du 1er tour sont définitifs | Podium, flop 3, premier du 1er tour, scores, abstention, participation, vote blanc, Mon vote au 1er tour |
+| Les résultats du 2nd tour sont définitifs | Élu, score de l'élu, scores, abstention, vote blanc, Mon vote au 2nd tour |
+
+Un pari n'est résolu qu'après sa clôture. Si tu corriges une donnée du tableau ensuite, un parrainage ou un score par exemple, les résultats et les points sont recalculés.
+
+## Les événements de candidats et leurs effets
+
+| Ce que tu saisis dans le tableau | Effet |
+|---|---|
+| Une date de retrait, pour un candidat du pari « Le prochain qui se désiste » encore ouvert | Une fenêtre demande confirmation. Si tu valides, le pari se clôt à la date du retrait et se résout avec ce candidat. Si tu annules, rien n'est enregistré |
+| Le passage en « Déclaré » d'un pressenti du pari « Le prochain qui se présente » encore ouvert | Même chose, à la date de déclaration |
+| Un nouveau pressenti | Il entre dans le pari « Le prochain qui se présente » s'il est ouvert |
+| Un nouveau nom, quel qu'il soit | Il entre dans « Le prochain entarté » et « Mon vote » s'ils sont ouverts |
+| Une date de retrait et un ralliement | Servent au résultat du pari des ralliements, calculé à sa clôture |
+| Des parrainages et la case « liste officielle » | Résolvent les paris des parrainages |
+| Un retrait pour un candidat d'un pari déjà clos | Aucun effet sur la clôture. Le résultat est recalculé s'il en dépend : Boulet des signatures, ralliements |
+
+Un retrait ou une déclaration datés d'avant l'ouverture d'un pari ne le clôturent pas.
+
+Si deux candidats se retirent le même jour, saisis les deux dates avant d'enregistrer : les deux sont de bonnes réponses. Si tu enregistres le premier seul, le pari se clôt et se résout avec lui. Ajouter le second ensuite, à la même date, en fait aussi une bonne réponse au recalcul suivant.
+
+## Clore un pari
+
+Un pari se ferme de trois façons.
+
+**À sa date de clôture**, sans rien faire.
+
+**Maintenant**, avec le bouton **Clore** de la liste des paris. Une confirmation est demandée. Les paris de tout le monde sont dévoilés aussitôt.
+
+**À une date passée**, depuis la page de modification du pari, rubrique **Clôture anticipée** : pour le jour d'un entartage, par exemple. On peut aussi avancer la date de clôture dans le formulaire du pari.
+
+### Le retour arrière des réponses
+
+Chaque réponse d'un joueur est enregistrée avec sa date dans l'historique. Quand la clôture est fixée dans le passé, que ce soit par un retrait, une déclaration ou une clôture anticipée, le jeu applique deux règles :
+
+- un joueur qui a changé d'avis après la date de clôture retrouve la dernière réponse qu'il avait donnée avant ;
+- un joueur qui a parié pour la première fois après cette date voit son pari supprimé.
+
+Ainsi, personne ne profite de la nouvelle. Une clôture ne peut pas être fixée dans le futur depuis ces boutons : pour repousser ou avancer une clôture future, modifie simplement la date du pari.
+
+## Saisir les résultats
+
+### Les paris reliés au tableau
+
+Leur résultat est calculé tout seul, dès que le pari est clos et que le tableau contient l'information : une case d'avancement cochée, des parrainages, une date de retrait. La résolution se fait à chaque enregistrement du tableau, et toutes les 10 minutes.
+
+La page **Résultat** d'un pari relié affiche ce que le tableau donne, ou la condition qui manque. Le bouton **Appliquer le tableau maintenant** force le calcul sans attendre. Pour corriger un résultat relié, corrige le tableau : un résultat saisi à la main serait remplacé par celui du tableau dès qu'il en donne un.
+
+Une exception : « Le prochain entarté » est relié au tableau pour sa liste de noms seulement, et son résultat se saisit à la main.
+
+### Les paris non reliés
+
+Un bouton rouge **Résultat** apparaît dans la liste dès que le pari est clos, et un bandeau signale les paris en attente. Saisis le résultat, puis clique sur **Enregistrer le résultat et calculer les points**.
+
+Une correction se fait de la même façon : saisis le bon résultat, tout est recalculé. **Annuler le résultat** remet le pari en attente et ses points à zéro.
+
+## Le catalogue des paris
+
+| Pari | Type | Réponses | Cotes | Clôture | Résultat |
+|---|---|---|---|---|---|
+| Combien de parrainages pour chaque candidat ? | Nombres | Candidats en lice à l'ouverture | Aucune, barème fixe | Date prévue, à fixer avant les premières publications du Conseil constitutionnel | Parrainages du tableau, case liste officielle cochée. Un candidat sans nombre compte 0 |
+| Le Boulet des signatures | Un seul choix | Candidats en lice à l'ouverture | Saisies dans le pari | Date prévue | Le moins de parrainages parmi les non-retirés à la clôture |
+| Combien de candidats sur la liste officielle ? | Estimation | Un nombre | Aucune | Date prévue | Nombre de candidats « Officiel », case liste officielle cochée |
+| Le prochain qui se désiste | Un seul choix | Candidats en lice à l'ouverture, et « Personne avant la clôture » | Aucune : points fixes | Le jour du premier retrait, ou la date prévue | Le premier retiré, ou « Personne » |
+| Le prochain qui se présente | Un seul choix | Pressentis, et « Personne avant la clôture » | Aucune : points fixes | Le jour de la première déclaration, ou la date prévue | Le premier déclaré, ou « Personne » |
+| Les ralliements | Ralliements | Candidats en lice à l'ouverture | Aucune, barème fixe | Date prévue, ou clôture anticipée | Dates de retrait et ralliements du tableau |
+| Le prochain entarté | Un seul choix | Tous les noms | Aucune : points fixes | Clôture anticipée à la date de l'entartage | Saisi à la main |
+| Top 5 du prochain sondage | Top | Saisies à la main dans le pari | Aucune, barème fixe | Avant la publication du sondage | Saisi à la main : le top et les scores |
+| Podium, flop 3, premier du 1er tour | Classement ou choix | Candidats du 1er tour | Calculées depuis les intentions | 18 avril 2027, 20 h | Scores du 1er tour |
+| Scores, abstention, participation, vote blanc | Scores ou estimation | Candidats du tour, ou un nombre | Aucune | Jour du scrutin, 20 h | Tableau, case du tour cochée |
+| Qui sera élu ? Score de l'élu | Choix ou estimation | Les deux finalistes, ajoutés d'après les scores du 1er tour | Calculées depuis les intentions du 2nd tour | 2 mai 2027, 20 h | Scores du 2nd tour |
+| Mon vote, aux deux tours | Mon vote | Tous les noms, Vote blanc, Abstention, plus un choix libre | Aucune, sans points | Jour du scrutin, 20 h | Pourcentages officiels, pour l'affichage et le Grand Déçu |
+
+Les candidats du 1er tour sont ceux de la liste officielle dès qu'il y en a, sinon les déclarés.
+
+## Processus pas à pas, période par période
+
+### Maintenant, pendant la campagne
+
+1. Tiens le tableau à jour : nouveaux déclarés, pressentis, retraits avec leur date. Les imports de l'onglet Candidats aident pour les candidats et les intentions de vote.
+2. Publie « Le prochain qui se désiste », « Le prochain qui se présente » et « Le prochain entarté ». Ils n'ont pas de cote : vérifie seulement le nombre de points d'une bonne réponse, 100 par défaut. Leur date de clôture prévue est la fin de la collecte des parrainages : avance-la si besoin.
+3. Publie « Les ralliements ».
+4. Pour chaque retrait ou déclaration, saisis la date dans le tableau et confirme la clôture proposée.
+5. Après un entartage, ouvre « Le prochain entarté », fais une clôture anticipée à la date de l'entartage, puis saisis le résultat.
+6. Pour un sondage annoncé, crée ou mets à jour « Top 5 du prochain sondage » : ajoute les noms, précise l'institut dans la description, fixe la clôture avant la publication, puis saisis le résultat.
+
+### Avant le début de la collecte des parrainages
+
+Publie les deux paris des parrainages et « Combien de candidats sur la liste officielle ? ». Ferme-les avant les premières publications du Conseil constitutionnel, qui rendent la réponse évidente : au plus tard la veille de la publication du décret de convocation.
+
+### À la publication de la liste officielle, mi-mars 2027
+
+1. Passe les candidats retenus en « Officiel », les autres en « Non retenu ».
+2. Saisis les parrainages de chacun.
+3. Coche « La liste officielle est publiée » et enregistre : les paris des parrainages se résolvent.
+4. Ouvre les paris du 1er tour : leurs réponses sont désormais les candidats officiels.
+
+### Le soir du 1er tour, et les jours suivants
+
+1. Saisis les scores du 1er tour, le vote blanc et l'abstention.
+2. Coche « Les résultats du 1er tour sont définitifs » et enregistre.
+3. Les finalistes sont ajoutés aux paris du 2nd tour : saisis les intentions du 2nd tour, vérifie les cotes de l'élu, puis publie les paris du 2nd tour.
+
+### Le soir du 2nd tour
+
+Saisis les scores, le vote blanc et l'abstention, coche « Les résultats du 2nd tour sont définitifs » et enregistre. Quand tous les paris publiés ont leur résultat, les trophées deviennent définitifs.
+
+## Les barèmes
+
+| Type | Calcul des points |
+|---|---|
+| Un seul choix | 10 ÷ probabilité de la réponse, au plus 300 points. Sans cote (désistement, candidature, entartage) : un nombre de points fixe par bonne réponse, 100 par défaut |
+| Oui ou non | Pour chaque bonne réponse, 10 ÷ probabilité de cette réponse ; la probabilité du non est le reste jusqu'à 100 % |
+| Classement | Bonne place : 10 ÷ probabilité ; présent mais mal placé : la moitié |
+| Estimation | 100 moins la pente fois l'écart, jamais sous 0 |
+| Scores | Pour chaque candidat, 100 moins la pente fois l'écart ; le joueur gagne la moyenne |
+| Nombres | Pour chaque candidat donné, 100 moins 200 fois l'écart divisé par le vrai nombre, pris à au moins 100 ; le joueur gagne la moyenne, plus le bonus par nombre tout pile, 200 par défaut |
+| Ralliements | Par candidat, bonne issue : « reste » 2, retrait 40, ralliement 40, plus 60 pour le bon rallié. Valeurs réglables dans le pari |
+| Top | Par nom : bonne place 30, mal placé 10, plus pour un score donné 20 moins 10 par point d'écart. Valeurs réglables dans le pari |
+| Mon vote | Sans points |
+
+Le coefficient du pari multiplie le total. Le vainqueur d'un duel reçoit 20 points de bonus. Un duel où l'un des deux n'a pas parié est annulé.
+
+## Guildes et fausses pubs
+
+Dans l'onglet **Guildes**, chaque guilde a un nom, une couleur et jusqu'à 30 images : PNG, JPEG, WebP ou GIF animé, de 5 Mo au plus chacune. Les pubs s'affichent aux joueurs de deux façons :
+
+- une pub s'intercale tous les quatre paris dans la liste de l'accueil ;
+- une fenêtre de pub s'ouvre une fois par visite, quelques secondes après l'arrivée sur l'accueil.
+
+Chaque joueur ne voit que les pubs de sa propre guilde, tirées au hasard. Une guilde sans pub n'en affiche aucune. Le changement de guilde d'un joueur se fait dans l'onglet **Joueurs**.
+
+## Les trophées
+
+Ils sont recalculés en permanence et deviennent définitifs quand tous les paris publiés ont leur résultat. Les paris encore ouverts ne comptent pas, pour ne rien révéler.
+
+| Trophée | Calcul |
+|---|---|
+| Le Champion | Le plus de points |
+| Le Boulet d'or | Le moins de points, parmi les joueurs qui ont parié |
+| Le Grand Déçu | Son candidat de cœur du 1er tour, dans « Mon vote », a fait le plus petit score. Un choix libre ne compte pas |
+| Le Visionnaire | La bonne réponse la moins probable |
+| Le Sniper | Le plus de points sur les paris d'estimation, de scores et de nombres |
+| Le Pile-Poil | Le plus de nombres de parrainages exacts |
+| Le Duelliste | Le plus de duels gagnés |
+| Le Kamikaze | Le plus de réponses sur des probabilités de moins de 10 % |
+| La Girouette | Le plus de paris modifiés avant la clôture |
+| Le Mouton | Le plus souvent du même avis que la majorité, sur les paris à un seul choix |
+| Le Retardataire | Le plus de paris posés dans la dernière heure avant la clôture |
+
+## Cas particuliers
+
+**Un retrait ou une déclaration saisis par erreur ont clos un pari.** La clôture ne peut pas être annulée, car les paris de tout le monde ont été dévoilés. C'est pour cela qu'une confirmation est demandée avant. Corrige le tableau : le résultat est recalculé. Si plus aucun retrait, ou plus aucune déclaration, ne tombe entre l'ouverture et la clôture du pari, la bonne réponse devient « Personne avant la clôture ».
+
+**Un candidat annonce son retrait puis se ravise.** Efface sa date de retrait et remets-le en « Déclaré ». Le pari « Le prochain qui se désiste » qu'il a clos le reste, avec le résultat calculé comme ci-dessus. Pour continuer à jouer, crée un nouveau pari « Le prochain qui se désiste » : il partira des candidats en lice à sa date d'ouverture.
+
+**Un candidat doit disparaître du tableau.** Il ne peut être supprimé que s'il ne figure dans aucun pari où des joueurs ont parié. Sinon, passe-le en « Retiré ».
+
+**Un pari n'apparaît pas aux joueurs.** Il est en brouillon, ou sa date d'ouverture n'est pas atteinte.
+
+**Le résultat d'un pari relié n'arrive pas.** Ouvre sa page Résultat : elle indique la condition qui manque.
+
+**Un joueur a oublié son mot de passe.** Dans le tableau de bord `/_/`, collection `users`, ouvre le joueur et saisis un nouveau mot de passe.

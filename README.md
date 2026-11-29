@@ -50,7 +50,7 @@ Le tableau de bord propose l’en-tête qu’il détecte.
 
 ### Premier démarrage
 
-Au premier lancement, la base est créée automatiquement. Elle contient 9 guildes, 38 candidats déclarés et 10 paris en brouillon, avec la limitation des tentatives et la sauvegarde quotidienne déjà activées.
+Au premier lancement, la base est créée automatiquement. Elle contient 9 guildes, 38 candidats déclarés et 20 paris en brouillon, avec la limitation des tentatives et la sauvegarde quotidienne déjà activées.
 
 **1. Créer le superutilisateur du tableau de bord `/_/`.** Il sert aux réglages techniques, aux mots de passe oubliés et aux sauvegardes :
 
@@ -115,6 +115,8 @@ Côté application :
 Sans fichier `perso/affiche.jpg`, l’accueil s’affiche sans image.
 
 ## Administrer le jeu
+
+Le guide d'administration complet, de bout en bout, est dans [pb_public/guide-admin.md](pb_public/guide-admin.md). Il s'affiche aussi dans l'application, onglet **Guide** de l'administration. Les points ci-dessous en sont un résumé.
 
 ### Avant d’inviter
 

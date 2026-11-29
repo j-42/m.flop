@@ -1,7 +1,7 @@
 // Monsieur Flop : logique du jeu, partagée par toutes les routes de main.pb.js.
 // Toutes les règles de calcul des points sont ici, et sont décrites dans la page « Règles » de l'application.
 
-const TYPES = ["choix", "oui_non", "classement", "estimation", "vote", "scores"];
+const TYPES = ["choix", "oui_non", "classement", "estimation", "vote", "scores", "nombres", "ralliements", "top"];
 const PHASES = ["campagne", "parrainages", "premier_tour", "second_tour"];
 const STATUTS_CANDIDAT = ["declare", "pressenti", "officiel", "non_retenu", "retire"];
 
@@ -41,6 +41,46 @@ function dateMs(texte) {
 function versISO(texte) {
   const ms = dateMs(texte);
   return ms ? new Date(ms).toISOString() : "";
+}
+
+// Décalage de l'heure de Paris par rapport à UTC, en heures, à un instant donné (heure d'été européenne).
+function decalageParis(ms) {
+  const d = new Date(ms);
+  const an = d.getUTCFullYear();
+  const dernierDimanche = (mois) => {
+    const fin = new Date(Date.UTC(an, mois + 1, 0, 1, 0, 0));
+    return fin.getTime() - fin.getUTCDay() * 86400000;
+  };
+  return ms >= dernierDimanche(2) && ms < dernierDimanche(9) ? 2 : 1;
+}
+
+// « 2027-01-31 » : début de cette journée à Paris, en millisecondes.
+function debutJourParis(jour) {
+  if (!jour || !/^\d{4}-\d{2}-\d{2}$/.test(String(jour))) return 0;
+  const k = String(jour).split("-").map(Number);
+  const midiUTC = Date.UTC(k[0], k[1] - 1, k[2], 12, 0, 0);
+  return Date.UTC(k[0], k[1] - 1, k[2], 0, 0, 0) - decalageParis(midiUTC) * 3600000;
+}
+
+// La date du jour à Paris, au format « 2027-01-31 ».
+function aujourdhuiParis(ms) {
+  const t = ms || Date.now();
+  const d = new Date(t + decalageParis(t) * 3600000);
+  return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0");
+}
+
+// Lit une date saisie en « jj/mm/aaaa » ou « aaaa-mm-jj ». Renvoie « aaaa-mm-jj », ou null si vide.
+function lireJour(v, quoi) {
+  const t = String(v === null || v === undefined ? "" : v).trim();
+  if (!t) return null;
+  let a, m, j;
+  let x = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (x) { j = +x[1]; m = +x[2]; a = +x[3]; }
+  else if ((x = t.match(/^(\d{4})-(\d{2})-(\d{2})/))) { a = +x[1]; m = +x[2]; j = +x[3]; }
+  else throw erreur((quoi || "La date") + " doit être au format jj/mm/aaaa.");
+  const d = new Date(Date.UTC(a, m - 1, j));
+  if (d.getUTCFullYear() !== a || d.getUTCMonth() !== m - 1 || d.getUTCDate() !== j) throw erreur((quoi || "La date") + " n'existe pas : " + t + ".");
+  return a + "-" + String(m).padStart(2, "0") + "-" + String(j).padStart(2, "0");
 }
 
 function arrondir(valeur, decimales) {
@@ -130,10 +170,58 @@ function pointsBruts(pari, reponse, resultat) {
   const options = pari.options || [];
   let brut = 0;
   if (pari.type === "choix") {
-    if (reponse.option && reponse.option === resultat.option) {
+    // Plusieurs bonnes réponses possibles : deux candidats qui se retirent le même jour, par exemple.
+    const justes = [resultat.option].concat(resultat.ex_aequo || []);
+    if (reponse.option && justes.indexOf(reponse.option) >= 0) {
       const o = trouverOption(options, reponse.option);
-      brut = o ? pointsProba(o.pct) : 0;
+      // Sans sondage possible (désistement, candidature, entartage) : un nombre de points fixe.
+      const fixes = pointsFixes(pari);
+      brut = !o ? 0 : fixes !== null ? fixes : pointsProba(o.pct);
     }
+  } else if (pari.type === "nombres") {
+    // Pour chaque candidat donné : 100 points moins l'écart relatif, puis la moyenne.
+    // Plus un bonus pour chaque nombre tout pile.
+    const reels = resultat.valeurs || {};
+    const donnes = reponse.valeurs || {};
+    let total = 0;
+    let n = 0;
+    let piles = 0;
+    Object.keys(donnes).forEach((id) => {
+      const reel = Number(reels[id]);
+      const v = Number(donnes[id]);
+      if (reels[id] === undefined || reels[id] === null || !isFinite(reel) || !isFinite(v)) return;
+      n++;
+      total += pointsProximite(v, reel);
+      if (v === reel) piles++;
+    });
+    brut = (n ? Math.round(total / n) : 0) + piles * bonusPile(pari);
+  } else if (pari.type === "ralliements") {
+    const cfg = baremeRalliements(pari);
+    const issues = resultat.issues || {};
+    const rallies = resultat.rallies || {};
+    const choix = reponse.choix || {};
+    const vers = reponse.rallies || {};
+    Object.keys(choix).forEach((id) => {
+      if (!issues[id] || choix[id] !== issues[id]) return;
+      brut += cfg[issues[id]];
+      if (issues[id] === "ralliement" && vers[id] && vers[id] === rallies[id]) brut += cfg.bonus_rallie;
+    });
+  } else if (pari.type === "top") {
+    const cfg = baremeTop(pari);
+    const ordre = resultat.ordre || [];
+    const reels = resultat.valeurs || {};
+    const donnes = reponse.valeurs || {};
+    (reponse.ordre || []).forEach((id, i) => {
+      const pos = ordre.indexOf(id);
+      if (pos === i) brut += cfg.pts_place;
+      else if (pos >= 0) brut += cfg.pts_present;
+      const v = Number(donnes[id]);
+      const r = Number(reels[id]);
+      if (donnes[id] !== undefined && donnes[id] !== null && donnes[id] !== "" && isFinite(v) &&
+          reels[id] !== undefined && reels[id] !== null && isFinite(r)) {
+        brut += Math.max(0, Math.round(cfg.pts_pct - cfg.pente_pct * Math.abs(v - r)));
+      }
+    });
   } else if (pari.type === "oui_non") {
     const oui = resultat.oui || [];
     const reps = reponse.reponses || {};
@@ -175,6 +263,33 @@ function pointsBruts(pari, reponse, resultat) {
     brut = n ? Math.round(total / n) : 0;
   }
   return brut;
+}
+
+// Nombre de parrainages : 100 points si c'est pile, 0 dès que l'écart atteint la moitié du vrai nombre
+// (au moins 50 d'écart pour les tout petits nombres).
+function pointsProximite(v, reel) {
+  const base = Math.max(Math.abs(reel), 100);
+  return Math.max(0, 100 - (200 * Math.abs(v - reel)) / base);
+}
+function pointsFixes(pari) {
+  const c = pari.config || {};
+  if (c.points_fixes === undefined || c.points_fixes === null || c.points_fixes === "") return null;
+  const v = Number(c.points_fixes);
+  return isFinite(v) && v >= 0 ? v : null;
+}
+function bonusPile(pari) {
+  const b = Number((pari.config || {}).bonus_pile);
+  return isFinite(b) && b >= 0 ? b : 200;
+}
+function baremeRalliements(pari) {
+  const c = pari.config || {};
+  const n = (k, d) => { const v = Number(c[k]); return isFinite(v) && v >= 0 ? v : d; };
+  return { reste: n("pts_reste", 2), retrait: n("pts_retrait", 40), ralliement: n("pts_ralliement", 40), bonus_rallie: n("bonus_rallie", 60) };
+}
+function baremeTop(pari) {
+  const c = pari.config || {};
+  const n = (k, d) => { const v = Number(c[k]); return isFinite(v) && v >= 0 ? v : d; };
+  return { places: Number(c.places) || 5, pts_place: n("pts_place", 30), pts_present: n("pts_present", 10), pts_pct: n("pts_pct", 20), pente_pct: n("pente_pct", 10) };
 }
 
 function calculerPoints(pari, reponse, resultat) {
@@ -238,11 +353,68 @@ function normaliserReponse(pari, r) {
     return { valeurs: valeurs };
   }
   if (pari.type === "vote") {
+    // Une réponse de la liste, ou un choix libre écrit par le joueur.
     const sortie = {};
-    if (r.vais && ids.indexOf(r.vais) >= 0) sortie.vais = r.vais;
-    if (r.voudrais && ids.indexOf(r.voudrais) >= 0) sortie.voudrais = r.voudrais;
-    if (!sortie.vais && !sortie.voudrais) throw erreur("Choisis au moins une des deux réponses.");
+    ["vais", "voudrais"].forEach((k) => {
+      if (r[k] && ids.indexOf(r[k]) >= 0) { sortie[k] = r[k]; return; }
+      const libre = String(r[k + "_libre"] || "").trim().replace(/\s+/g, " ").slice(0, 60);
+      if (libre) sortie[k + "_libre"] = libre;
+    });
+    if (!Object.keys(sortie).length) throw erreur("Choisis au moins une des deux réponses.");
     return sortie;
+  }
+  if (pari.type === "nombres") {
+    const valeurs = {};
+    const src = r.valeurs || {};
+    Object.keys(src).forEach((id) => {
+      if (ids.indexOf(id) < 0) return;
+      const brut = src[id];
+      if (brut === "" || brut === null || brut === undefined) return;
+      const v = Number(String(brut).replace(",", "."));
+      const o = trouverOption(pari.options, id);
+      if (!isFinite(v) || v < 0 || v > 5000 || Math.round(v) !== v) throw erreur("Pour « " + (o ? o.label : id) + " », indique un nombre entier entre 0 et 5 000.");
+      valeurs[id] = v;
+    });
+    if (!Object.keys(valeurs).length) throw erreur("Donne un nombre pour au moins un candidat.");
+    return { valeurs: valeurs };
+  }
+  if (pari.type === "ralliements") {
+    const choix = {};
+    const rallies = {};
+    const src = r.choix || {};
+    const vers = r.rallies || {};
+    Object.keys(src).forEach((id) => {
+      if (ids.indexOf(id) < 0) return;
+      if (["reste", "retrait", "ralliement"].indexOf(src[id]) < 0) return;
+      const o = trouverOption(pari.options, id);
+      if (src[id] === "ralliement") {
+        if (!vers[id]) throw erreur("Choisis à qui « " + (o ? o.label : id) + " » se rallie.");
+        if (vers[id] === id) throw erreur("« " + (o ? o.label : id) + " » ne peut pas se rallier à lui-même.");
+        rallies[id] = String(vers[id]);
+      }
+      choix[id] = src[id];
+    });
+    if (!Object.keys(choix).length) throw erreur("Réponds pour au moins un candidat.");
+    return { choix: choix, rallies: rallies };
+  }
+  if (pari.type === "top") {
+    const places = baremeTop(pari).places;
+    const ordre = (r.ordre || []).slice(0, places);
+    if (ordre.length !== places) throw erreur("Remplis les " + places + " places.");
+    const vus = {};
+    const valeurs = {};
+    const src = r.valeurs || {};
+    ordre.forEach((id) => {
+      if (ids.indexOf(id) < 0) throw erreur("Un des noms choisis n'est pas dans la liste.");
+      if (vus[id]) throw erreur("Le même nom ne peut pas occuper deux places.");
+      vus[id] = true;
+      const brut = src[id];
+      if (brut === "" || brut === null || brut === undefined) return;
+      const v = Number(String(brut).replace(",", "."));
+      if (!isFinite(v) || v < 0 || v > 100) throw erreur("Les scores doivent être entre 0 et 100 %.");
+      valeurs[id] = arrondir(v, 1);
+    });
+    return { ordre: ordre, valeurs: valeurs };
   }
   throw erreur("Type de pari inconnu.");
 }
@@ -254,10 +426,60 @@ function normaliserResultat(pari, r) {
   const ids = (pari.options || []).map((o) => o.id);
   if (pari.type === "choix") {
     if (ids.indexOf(r.option) < 0) throw erreur("Choisis la bonne réponse dans la liste.");
-    return { option: r.option };
+    const sortie = { option: r.option };
+    const autres = (r.ex_aequo || []).filter((id) => ids.indexOf(id) >= 0 && id !== r.option);
+    if (autres.length) sortie.ex_aequo = autres;
+    return sortie;
   }
   if (pari.type === "oui_non") {
     return { oui: (r.oui || []).filter((id) => ids.indexOf(id) >= 0) };
+  }
+  if (pari.type === "nombres") {
+    const valeurs = {};
+    const src = r.valeurs || {};
+    (pari.options || []).forEach((o) => {
+      const brut = src[o.id];
+      if (brut === "" || brut === null || brut === undefined) throw erreur("Indique le nombre réel de « " + o.label + " » (0 s'il n'en a aucun).");
+      const v = Number(String(brut).replace(",", "."));
+      if (!isFinite(v) || v < 0 || Math.round(v) !== v) throw erreur("Le nombre de « " + o.label + " » doit être un entier positif.");
+      valeurs[o.id] = v;
+    });
+    return { valeurs: valeurs };
+  }
+  if (pari.type === "ralliements") {
+    const issues = {};
+    const rallies = {};
+    const src = r.issues || {};
+    const vers = r.rallies || {};
+    (pari.options || []).forEach((o) => {
+      const v = src[o.id] || "reste";
+      if (["reste", "retrait", "ralliement"].indexOf(v) < 0) throw erreur("Issue inconnue pour « " + o.label + " ».");
+      issues[o.id] = v;
+      if (v === "ralliement") {
+        if (!vers[o.id]) throw erreur("Indique à qui « " + o.label + " » s'est rallié.");
+        rallies[o.id] = String(vers[o.id]);
+      }
+    });
+    return { issues: issues, rallies: rallies };
+  }
+  if (pari.type === "top") {
+    const places = baremeTop(pari).places;
+    const ordre = (r.ordre || []).slice(0, places);
+    if (ordre.length !== places || ordre.some((id) => !id)) throw erreur("Remplis les " + places + " places du résultat.");
+    const vus = {};
+    const valeurs = {};
+    const src = r.valeurs || {};
+    ordre.forEach((id) => {
+      if (ids.indexOf(id) < 0) throw erreur("Un des noms n'est pas dans la liste.");
+      if (vus[id]) throw erreur("Le même nom ne peut pas occuper deux places.");
+      vus[id] = true;
+      const brut = src[id];
+      if (brut === "" || brut === null || brut === undefined) return;
+      const v = Number(String(brut).replace(",", "."));
+      if (!isFinite(v) || v < 0 || v > 100) throw erreur("Les scores doivent être entre 0 et 100 %.");
+      valeurs[id] = v;
+    });
+    return { ordre: ordre, valeurs: valeurs };
   }
   if (pari.type === "classement") {
     const places = Number(pari.config.places) || 3;
@@ -329,7 +551,7 @@ function normaliserPari(b) {
         pct = Number(String(o.pct).replace(",", "."));
         if (!isFinite(pct) || pct < 1 || pct > 99) throw erreur("La probabilité de « " + label + " » doit être entre 1 et 99 %.");
       }
-      options.push({ id: id, label: label, pct: b.type === "scores" || b.type === "vote" ? null : pct });
+      options.push({ id: id, label: label, pct: ["scores", "vote", "nombres", "ralliements", "top"].indexOf(b.type) >= 0 ? null : pct });
     });
   }
 
@@ -347,6 +569,34 @@ function normaliserPari(b) {
     config.places = Math.max(1, Math.min(5, parseInt(cfg.places || 3, 10) || 3));
     config.sens = cfg.sens === "bas" ? "bas" : "haut";
   }
+  const nombreCfg = (k, defaut, min, max, quoi) => {
+    const brut = cfg[k];
+    const v = brut === "" || brut === null || brut === undefined ? defaut : Number(String(brut).replace(",", "."));
+    if (!isFinite(v) || v < min || v > max) throw erreur(quoi + " : entre " + min + " et " + max + ".");
+    return v;
+  };
+  if (b.type === "nombres") {
+    config.bonus_pile = nombreCfg("bonus_pile", 200, 0, 2000, "Le bonus du nombre tout pile");
+  }
+  if (b.type === "ralliements") {
+    config.pts_reste = nombreCfg("pts_reste", 2, 0, 300, "Les points de « ne se retire pas »");
+    config.pts_retrait = nombreCfg("pts_retrait", 40, 0, 300, "Les points de « se retire sans se rallier »");
+    config.pts_ralliement = nombreCfg("pts_ralliement", 40, 0, 300, "Les points de « se retire et se rallie »");
+    config.bonus_rallie = nombreCfg("bonus_rallie", 60, 0, 300, "Le bonus du bon rallié");
+  }
+  if (b.type === "top") {
+    config.places = Math.round(nombreCfg("places", 5, 1, 10, "Le nombre de places"));
+    config.pts_place = nombreCfg("pts_place", 30, 0, 300, "Les points d'un nom à la bonne place");
+    config.pts_present = nombreCfg("pts_present", 10, 0, 300, "Les points d'un nom mal placé");
+    config.pts_pct = nombreCfg("pts_pct", 20, 0, 300, "Les points d'un score exact");
+    config.pente_pct = nombreCfg("pente_pct", 10, 0, 300, "Les points perdus par point d'écart");
+  }
+  if (b.type === "choix" && cfg.pct_ajout !== undefined && cfg.pct_ajout !== "" && cfg.pct_ajout !== null) {
+    config.pct_ajout = nombreCfg("pct_ajout", 5, 1, 99, "La cote des réponses ajoutées en cours de pari");
+  }
+  if (b.type === "choix" && cfg.points_fixes !== undefined && cfg.points_fixes !== "" && cfg.points_fixes !== null) {
+    config.points_fixes = nombreCfg("points_fixes", 100, 1, 300, "Les points d'une bonne réponse");
+  }
   if (b.type === "scores") {
     config.unite = "%";
     config.pente = Number(String(cfg.pente || 10).replace(",", "."));
@@ -358,6 +608,11 @@ function normaliserPari(b) {
     if (!lien) throw erreur("Lien inconnu avec le tableau des candidats.");
     if (lien.type !== b.type) throw erreur("« " + lien.nom + " » demande un pari de type " + NOMS_TYPES[lien.type] + ".");
     config.lien = cfg.lien;
+    if (lien.sansCotes) {
+      if (config.points_fixes === undefined) config.points_fixes = 100;
+      delete config.pct_ajout;
+      options.forEach((o) => { o.pct = null; });
+    }
   }
 
   if (statut === "publie") {
@@ -366,10 +621,12 @@ function normaliserPari(b) {
     if (b.type === "classement" && options.length < config.places) throw erreur("Il faut au moins " + config.places + " noms pour ce classement.");
     if (b.type === "vote" && options.length < 1) throw erreur("Ajoute au moins une réponse possible.");
     if (b.type === "scores" && options.length < 1) throw erreur("Ajoute au moins un nom.");
-    if (b.type === "choix" || b.type === "oui_non" || b.type === "classement") {
+    if ((b.type === "nombres" || b.type === "ralliements") && options.length < 1) throw erreur("Ajoute au moins un nom.");
+    if (b.type === "top" && options.length < config.places) throw erreur("Il faut au moins " + config.places + " noms pour ce top.");
+    if ((b.type === "choix" && config.points_fixes === undefined) || b.type === "oui_non" || b.type === "classement") {
       options.forEach((o) => {
         if (o.pct === null) {
-          throw erreur(config.lien
+          throw erreur(config.lien && !(LIENS[config.lien] && LIENS[config.lien].cotesManuelles)
             ? "« " + o.label + " » n'a pas de cote : complète le tableau des candidats avant de publier."
             : "Indique la probabilité de « " + o.label + " » avant de publier.");
         }
@@ -379,7 +636,7 @@ function normaliserPari(b) {
     // est occupée par un nom : elles font 100 % par place. Sinon les gains affichés seraient faux.
     // Les cotes d'un pari relié sont calculées par le jeu : leur somme peut dépasser 100 % de quelques points,
     // parce qu'aucune cote ne descend sous 1 %.
-    if ((b.type === "choix" || b.type === "classement") && !config.lien) {
+    if ((b.type === "choix" || b.type === "classement") && !config.lien && config.points_fixes === undefined) {
       const attendu = b.type === "choix" ? 100 : 100 * config.places;
       const tolerance = b.type === "choix" ? TOLERANCE_SOMME : TOLERANCE_SOMME * config.places;
       const somme = Math.round(options.reduce((s, o) => s + Number(o.pct), 0) * 10) / 10;
@@ -413,7 +670,9 @@ function idsDeReponse(pari, r) {
   if (pari.type === "oui_non") return Object.keys(r.reponses || {});
   if (pari.type === "classement") return (r.ordre || []).slice();
   if (pari.type === "vote") return [r.vais, r.voudrais].filter(Boolean);
-  if (pari.type === "scores") return Object.keys(r.valeurs || {});
+  if (pari.type === "scores" || pari.type === "nombres") return Object.keys(r.valeurs || {});
+  if (pari.type === "ralliements") return Object.keys(r.choix || {});
+  if (pari.type === "top") return (r.ordre || []).slice();
   return [];
 }
 
@@ -447,7 +706,7 @@ function verifierModifPari(actuel, nouveau, pronos, maintenant) {
   if (Math.abs(Number(nouveau.coef) - Number(actuel.coef)) > 1e-9) throw erreur(deja + "le coefficient ne peut plus changer.");
   const cfgA = actuel.config || {};
   const cfgN = nouveau.config || {};
-  ["pente", "places", "sens", "lien"].forEach((k) => {
+  ["pente", "places", "sens", "lien", "points_fixes", "bonus_pile", "pts_reste", "pts_retrait", "pts_ralliement", "bonus_rallie", "pts_place", "pts_present", "pts_pct", "pente_pct"].forEach((k) => {
     if (cfgA[k] === undefined && cfgN[k] === undefined) return;
     if (String(cfgA[k]) !== String(cfgN[k])) throw erreur(deja + "le barème ne peut plus changer.");
   });
@@ -459,7 +718,8 @@ function verifierModifPari(actuel, nouveau, pronos, maintenant) {
   const clos = maintenant >= dateMs(actuel.cloture);
   // Sur un pari à choix ou un classement, les probabilités font 100 % ensemble : une nouvelle réponse
   // obligerait à baisser les autres, qui sont figées. Sur un oui ou non, chaque nom est indépendant.
-  const ajoutPossible = !clos && (actuel.type === "oui_non" || actuel.type === "vote");
+  const lienActuel = LIENS[(actuel.config || {}).lien];
+  const ajoutPossible = !clos && (actuel.type === "oui_non" || actuel.type === "vote" || !!(lienActuel && lienActuel.ajoutsOuverts));
   (nouveau.options || []).forEach((o) => {
     if (avant[o.id]) return;
     if (!ajoutPossible) throw erreur(deja + "on ne peut plus ajouter de réponse à ce pari (« " + o.label + " »).");
@@ -530,10 +790,37 @@ function statistiques(pari, pronos) {
   } else if (pari.type === "vote") {
     stats.vais = {};
     stats.voudrais = {};
+    stats.libres = { vais: {}, voudrais: {} };
     pronos.forEach((p) => {
       const r = p.reponse || {};
       if (r.vais) stats.vais[r.vais] = (stats.vais[r.vais] || 0) + 1;
       if (r.voudrais) stats.voudrais[r.voudrais] = (stats.voudrais[r.voudrais] || 0) + 1;
+      if (r.vais_libre) stats.libres.vais[r.vais_libre] = (stats.libres.vais[r.vais_libre] || 0) + 1;
+      if (r.voudrais_libre) stats.libres.voudrais[r.voudrais_libre] = (stats.libres.voudrais[r.voudrais_libre] || 0) + 1;
+    });
+  } else if (pari.type === "nombres") {
+    const sommes = {};
+    const nbs = {};
+    pronos.forEach((p) => {
+      const v = (p.reponse && p.reponse.valeurs) || {};
+      Object.keys(v).forEach((id) => { sommes[id] = (sommes[id] || 0) + Number(v[id]); nbs[id] = (nbs[id] || 0) + 1; });
+    });
+    stats.moyennes = {};
+    stats.nbs = nbs;
+    Object.keys(sommes).forEach((id) => { stats.moyennes[id] = Math.round(sommes[id] / nbs[id]); });
+  } else if (pari.type === "ralliements") {
+    stats.issues = {};
+    pronos.forEach((p) => {
+      const c = (p.reponse && p.reponse.choix) || {};
+      Object.keys(c).forEach((id) => {
+        if (!stats.issues[id]) stats.issues[id] = { reste: 0, retrait: 0, ralliement: 0 };
+        stats.issues[id][c[id]] = (stats.issues[id][c[id]] || 0) + 1;
+      });
+    });
+  } else if (pari.type === "top") {
+    stats.compte = {};
+    pronos.forEach((p) => {
+      ((p.reponse && p.reponse.ordre) || []).forEach((id) => { stats.compte[id] = (stats.compte[id] || 0) + 1; });
     });
   }
   return stats;
@@ -702,6 +989,7 @@ function calculerTrophees(joueurs, listeJoueurs, paris, parisParId, pronos, bila
   const retardataire = {};
   const mouton = {};
   const decu = {};
+  const pilePoil = {};
 
   // Majorité par pari à choix clos.
   const majorite = {};
@@ -772,7 +1060,14 @@ function calculerTrophees(joueurs, listeJoueurs, paris, parisParId, pronos, bila
     }
     if (plusRare !== null && (visionnaire[j] === undefined || plusRare < visionnaire[j])) visionnaire[j] = plusRare;
 
-    if (p.type === "estimation" || p.type === "scores") sniper[j] = (sniper[j] || 0) + pr.points;
+    if (p.type === "estimation" || p.type === "scores" || p.type === "nombres") sniper[j] = (sniper[j] || 0) + pr.points;
+    if (p.type === "nombres") {
+      const reels = p.resultat.valeurs || {};
+      const donnes = pr.reponse.valeurs || {};
+      Object.keys(donnes).forEach((id) => {
+        if (reels[id] !== undefined && reels[id] !== null && Number(donnes[id]) === Number(reels[id])) pilePoil[j] = (pilePoil[j] || 0) + 1;
+      });
+    }
 
     // Grand Déçu : le candidat souhaité au 1er tour qui a fait le plus petit score.
     if (p.type === "vote" && p.phase === "premier_tour" && pr.reponse.voudrais) {
@@ -807,6 +1102,8 @@ function calculerTrophees(joueurs, listeJoueurs, paris, parisParId, pronos, bila
     meilleurs(girouette, joueursParId, "max", 1), (v) => pluriel(v, "modification"));
   ajouter("mouton", "Le Mouton", "Le plus souvent du même avis que la majorité du groupe.",
     meilleurs(mouton, joueursParId, "max", 1), (v) => v + " fois");
+  ajouter("pile_poil", "Le Pile-Poil", "Le plus de nombres de parrainages trouvés tout pile.",
+    meilleurs(pilePoil, joueursParId, "max", 1), (v) => pluriel(v, "nombre") + " tout pile");
   ajouter("retardataire", "Le Retardataire", "Le plus de paris posés dans la dernière heure avant la clôture.",
     meilleurs(retardataire, joueursParId, "max", 1), (v) => pluriel(v, "pari"));
   return t;
@@ -824,9 +1121,10 @@ const BORD_SOURCE = { gauche: "gauche", ecolo: "ecolo", centre: "centre", droite
 // La source classe l'extrême gauche avec la gauche : on la repère par le parti.
 const PARTIS_EXTREME_GAUCHE = /lutte ouvri|npa|r[ée]volution permanente|parti ouvrier ind[ée]pendant/i;
 
-const NOMS_TYPES = { choix: "Un seul choix", oui_non: "Oui ou non", classement: "Classement", estimation: "Estimation", vote: "Mon vote", scores: "Scores" };
+const NOMS_TYPES = { choix: "Un seul choix", oui_non: "Oui ou non", classement: "Classement", estimation: "Estimation", vote: "Mon vote", scores: "Scores", nombres: "Nombres", ralliements: "Ralliements", top: "Top" };
 const BLANC = { id: "x_blanc", label: "Vote blanc" };
 const ABSTENTION = { id: "x_abstention", label: "Abstention" };
+const PERSONNE = { id: "x_personne", label: "Personne avant la clôture" };
 
 // Écart type de l'erreur des sondages, en points, selon l'intention de vote : environ 4 points
 // pour un candidat à 30 %, 1 point pour un candidat à 4 %.
@@ -976,7 +1274,60 @@ function donneesCandidat(rec) {
     score_t1: nombreOuNull(d.score_t1),
     score_t2: nombreOuNull(d.score_t2),
     bord: BORDS.indexOf(d.bord) >= 0 ? d.bord : "",
+    date_declaration: d.date_declaration || null,
+    date_retrait: d.date_retrait || null,
+    rallie_a: d.rallie_a || null,
+    parrainages: nombreOuNull(d.parrainages),
   };
+}
+
+// Un candidat est « en lice » à l'instant t : déclaré au plus tard ce jour-là et pas encore retiré.
+// Un pressenti n'est jamais en lice. Sans date de déclaration connue, il compte comme déclaré depuis toujours.
+// Un « Retiré » sans date de retrait compte comme retiré depuis toujours.
+function enLiceA(c, t) {
+  if (c.statut === "pressenti") return false;
+  if (c.date_declaration && debutJourParis(c.date_declaration) > t) return false;
+  if (c.date_retrait) return debutJourParis(c.date_retrait) > t;
+  return c.statut !== "retire";
+}
+
+// Un pressenti à l'instant t : encore pressenti, ou déclaré après t.
+function pressentiA(c, t) {
+  if (c.statut === "pressenti") return true;
+  return !!(c.date_declaration && debutJourParis(c.date_declaration) > t);
+}
+
+function enLiceAOuverture(ctx, p) {
+  const t = dateMs(p.ouverture) || Date.now();
+  return ctx.candidats.filter((c) => enLiceA(c, t));
+}
+
+// Le premier événement (retrait ou déclaration) parmi les réponses d'un pari, entre son ouverture et sa clôture.
+// Sans événement une fois le pari clos : « Personne avant la clôture ».
+function premierEvenement(ctx, p, champ) {
+  const ids = (p.options || []).map((o) => o.id);
+  const ouverture = dateMs(p.ouverture);
+  const cloture = dateMs(p.cloture);
+  let premier = null;
+  let qui = [];
+  ctx.candidats.forEach((c) => {
+    if (ids.indexOf(c.id) < 0 || !c[champ]) return;
+    const t = debutJourParis(c[champ]);
+    if (t + 86400000 <= ouverture || t > cloture) return;
+    if (premier === null || t < premier) { premier = t; qui = [c.id]; }
+    else if (t === premier) qui.push(c.id);
+  });
+  if (qui.length) {
+    const sortie = { option: qui[0] };
+    if (qui.length > 1) sortie.ex_aequo = qui.slice(1);
+    return sortie;
+  }
+  if (Date.now() >= cloture && ids.indexOf(PERSONNE.id) >= 0) return { option: PERSONNE.id };
+  return null;
+}
+
+function tousCandidats(ctx) {
+  return ctx.candidats.slice().sort((a, b) => a.nom.localeCompare(b.nom));
 }
 
 // Tout ce qu'il faut pour relier les paris au tableau. Les cotes sont calculées à la demande.
@@ -1132,7 +1483,8 @@ const LIENS = {
   blanc_t1: { nom: "Le vote blanc au 1er tour", type: "estimation", options: null, resultat: (ctx) => valeurTour(ctx, "t1", "blanc", "resultats_t1") },
   vote_t1: {
     nom: "Mon vote au 1er tour", type: "vote",
-    options: (ctx) => optionsCandidats(candidatsPremierTour(ctx), null).concat([{ id: BLANC.id, label: BLANC.label, pct: null }, { id: ABSTENTION.id, label: ABSTENTION.label, pct: null }]),
+    // Tous les candidats, même retirés ou pressentis : chacun répond ce qu'il veut, ou écrit un choix libre.
+    options: (ctx) => optionsCandidats(tousCandidats(ctx), null).concat([{ id: BLANC.id, label: BLANC.label, pct: null }, { id: ABSTENTION.id, label: ABSTENTION.label, pct: null }]),
     resultat: (ctx) => ctx.scrutin.resultats_t1 ? { pourcentages: pourcentagesVote(candidatsPremierTour(ctx), "score_t1", ctx.scrutin.t1) } : null,
   },
   elu: {
@@ -1170,23 +1522,111 @@ const LIENS = {
   blanc_t2: { nom: "Le vote blanc au 2nd tour", type: "estimation", options: null, resultat: (ctx) => valeurTour(ctx, "t2", "blanc", "resultats_t2") },
   vote_t2: {
     nom: "Mon vote au 2nd tour", type: "vote",
-    options: (ctx) => optionsCandidats(finalistes(ctx), null).concat([{ id: BLANC.id, label: BLANC.label, pct: null }, { id: ABSTENTION.id, label: ABSTENTION.label, pct: null }]),
+    // Les finalistes d'abord, puis tous les autres candidats.
+    options: (ctx) => {
+      const f = finalistes(ctx);
+      const ids = f.map((c) => c.id);
+      return optionsCandidats(f.concat(tousCandidats(ctx).filter((c) => ids.indexOf(c.id) < 0)), null)
+        .concat([{ id: BLANC.id, label: BLANC.label, pct: null }, { id: ABSTENTION.id, label: ABSTENTION.label, pct: null }]);
+    },
     resultat: (ctx) => ctx.scrutin.resultats_t2 ? { pourcentages: pourcentagesVote(finalistes(ctx), "score_t2", ctx.scrutin.t2) } : null,
+  },
+
+  // ---------- Parrainages ----------
+  parrainages_nb: {
+    nom: "Le nombre de parrainages", type: "nombres",
+    options: (ctx, p) => optionsCandidats(enLiceAOuverture(ctx, p), null),
+    // Un candidat absent de la publication du Conseil constitutionnel a 0 parrainage.
+    resultat: (ctx, p) => {
+      if (!ctx.scrutin.liste_officielle) return null;
+      const parId = {};
+      ctx.candidats.forEach((c) => { parId[c.id] = c; });
+      const valeurs = {};
+      (p.options || []).forEach((o) => { const c = parId[o.id]; valeurs[o.id] = c && c.parrainages !== null ? c.parrainages : 0; });
+      return { valeurs: valeurs };
+    },
+  },
+  boulet_parrainages: {
+    nom: "Le Boulet des signatures", type: "choix", cotesManuelles: true,
+    options: (ctx, p) => optionsCandidats(enLiceAOuverture(ctx, p), null),
+    // Le moins de parrainages parmi les réponses du pari qui ne se sont pas retirées avant la clôture.
+    resultat: (ctx, p) => {
+      if (!ctx.scrutin.liste_officielle) return null;
+      const ids = (p.options || []).map((o) => o.id);
+      const cloture = dateMs(p.cloture);
+      const encore = ctx.candidats.filter((c) => ids.indexOf(c.id) >= 0 && !(c.date_retrait && debutJourParis(c.date_retrait) <= cloture) && !(c.statut === "retire" && !c.date_retrait));
+      if (!encore.length) return null;
+      const nbDe = (c) => (c.parrainages === null ? 0 : c.parrainages);
+      const min = Math.min.apply(null, encore.map(nbDe));
+      const qui = encore.filter((c) => nbDe(c) === min).map((c) => c.id);
+      const sortie = { option: qui[0] };
+      if (qui.length > 1) sortie.ex_aequo = qui.slice(1);
+      return sortie;
+    },
+  },
+
+  // ---------- Événements de campagne : la clôture se fait d'elle-même ----------
+  desistement: {
+    nom: "Le prochain qui se désiste", type: "choix", sansCotes: true, avecPersonne: true, auto: "date_retrait",
+    options: (ctx, p) => optionsCandidats(enLiceAOuverture(ctx, p), null),
+    resultat: (ctx, p) => premierEvenement(ctx, p, "date_retrait"),
+  },
+  candidature: {
+    nom: "Le prochain qui se présente", type: "choix", sansCotes: true, avecPersonne: true, ajoutsOuverts: true, auto: "date_declaration",
+    options: (ctx, p) => optionsCandidats(ctx.candidats.filter((c) => pressentiA(c, dateMs(p.ouverture) || Date.now())), null),
+    resultat: (ctx, p) => premierEvenement(ctx, p, "date_declaration"),
+  },
+  ralliements: {
+    nom: "Les ralliements", type: "ralliements",
+    options: (ctx, p) => optionsCandidats(enLiceAOuverture(ctx, p), null),
+    // Une fois le pari clos : retiré avant la clôture, avec ou sans ralliement, sinon « ne se retire pas ».
+    resultat: (ctx, p) => {
+      const cloture = dateMs(p.cloture);
+      if (Date.now() < cloture) return null;
+      const parId = {};
+      ctx.candidats.forEach((c) => { parId[c.id] = c; });
+      const issues = {};
+      const rallies = {};
+      (p.options || []).forEach((o) => {
+        const c = parId[o.id];
+        const retire = c && c.date_retrait && debutJourParis(c.date_retrait) <= cloture;
+        if (!retire) { issues[o.id] = "reste"; return; }
+        if (c.rallie_a) { issues[o.id] = "ralliement"; rallies[o.id] = c.rallie_a; }
+        else issues[o.id] = "retrait";
+      });
+      return { issues: issues, rallies: rallies };
+    },
+  },
+  entartage: {
+    nom: "Le prochain entarté", type: "choix", sansCotes: true, ajoutsOuverts: true, resultatManuel: true,
+    options: (ctx) => optionsCandidats(tousCandidats(ctx), null),
+    resultat: () => null,
   },
 };
 
 // Les réponses d'un pari relié, d'après le tableau. Sans pronos, la liste et les cotes suivent le tableau.
 // Avec des pronos, rien ne change, sauf sur un oui/non ou « Mon vote » encore ouvert : on peut y ajouter des noms.
+// Cotes manuelles (désistement, candidature, entartage, Boulet des signatures) : la liste vient du tableau,
+// la cote de chaque réponse est saisie dans le pari. Une réponse ajoutée après le premier pari reçoit
+// la cote prévue pour les ajouts (5 % par défaut).
 function optionsReliees(pari, ctx, nbPronos, maintenant) {
   const lien = LIENS[(pari.config || {}).lien];
   if (!lien || !lien.options) return null;
-  const cible = lien.options(ctx);
+  let cible = lien.options(ctx, pari);
+  if (lien.avecPersonne) cible = cible.concat([{ id: PERSONNE.id, label: PERSONNE.label, pct: null }]);
+  if (lien.cotesManuelles) {
+    const avant = {};
+    (pari.options || []).forEach((o) => { avant[o.id] = o; });
+    const ajout = nombreOuNull((pari.config || {}).pct_ajout);
+    cible = cible.map((o) => ({ id: o.id, label: o.label, pct: avant[o.id] ? avant[o.id].pct : nbPronos ? (ajout === null ? 5 : ajout) : null }));
+  }
   if (!nbPronos) return cible;
   const clos = maintenant >= dateMs(pari.cloture);
-  if (clos || (pari.type !== "oui_non" && pari.type !== "vote")) return pari.options;
+  const ajoutsPossibles = pari.type === "oui_non" || pari.type === "vote" || lien.ajoutsOuverts;
+  if (clos || !ajoutsPossibles) return pari.options;
   const deja = {};
   (pari.options || []).forEach((o) => { deja[o.id] = true; });
-  const ajouts = cible.filter((o) => !deja[o.id] && (pari.type === "vote" || o.pct !== null));
+  const ajouts = cible.filter((o) => !deja[o.id] && (pari.type === "vote" || lien.sansCotes || o.pct !== null));
   return (pari.options || []).concat(ajouts);
 }
 
@@ -1275,7 +1715,7 @@ function etatTableau(app) {
     .map((p) => ({ id: p.id, titre: p.titre, lien: p.config.lien, statut: p.statut, cloture: p.cloture, nbOptions: (p.options || []).length,
       nbPronos: app.countRecords("pronos", $dbx.exp("pari = {:p}", { p: p.id })) }));
   const liens = {};
-  Object.keys(LIENS).forEach((k) => { liens[k] = { nom: LIENS[k].nom, type: LIENS[k].type }; });
+  Object.keys(LIENS).forEach((k) => { liens[k] = { nom: LIENS[k].nom, type: LIENS[k].type, manuel: !!LIENS[k].cotesManuelles, sansCotes: !!LIENS[k].sansCotes, auto: LIENS[k].auto || "", resultatManuel: !!LIENS[k].resultatManuel }; });
   return {
     candidats: ctx.candidats,
     scrutin: ctx.scrutin,
@@ -1535,6 +1975,91 @@ function calculerCotesParrainages(app) {
   return { lignes: lignes, sansHistorique: sansHistorique };
 }
 
+// ---------- Clôtures automatiques et historique des réponses ----------
+
+// Enregistre une réponse dans l'historique (null quand le joueur retire son pari).
+function ajouterHistorique(app, joueur, pari, reponse, le) {
+  const h = new Record(app.findCollectionByNameOrId("historique"));
+  h.set("joueur", joueur);
+  h.set("pari", pari);
+  h.set("reponse", reponse);
+  h.set("le", le || new Date().toISOString());
+  app.save(h);
+}
+
+// Après une clôture fixée dans le passé : chaque joueur retrouve la dernière réponse qu'il avait donnée
+// avant la clôture. Un pari posé pour la première fois après la clôture est supprimé.
+function rembobiner(app, pariRec) {
+  const cloture = dateMs(pariRec.getString("cloture"));
+  let n = 0;
+  app.findRecordsByFilter("pronos", "pari = {:p}", "", 0, 0, { p: pariRec.id }).forEach((r) => {
+    if (dateMs(r.getString("parie_le")) <= cloture) return;
+    const avant = app.findRecordsByFilter("historique", "pari = {:p} && joueur = {:j}", "-le", 0, 0, { p: pariRec.id, j: r.getString("joueur") })
+      .filter((h) => dateMs(h.getString("le")) <= cloture);
+    const dernier = avant[0];
+    const rep = dernier ? lireJSON(dernier, "reponse", null) : null;
+    n++;
+    if (!rep) { app.delete(r); return; }
+    r.set("reponse", rep);
+    r.set("parie_le", dernier.getString("le"));
+    r.set("modifs", Math.max(0, avant.filter((h) => lireJSON(h, "reponse", null)).length - 1));
+    app.save(r);
+  });
+  return n;
+}
+
+// Clôt un pari à une date donnée (maintenant par défaut), puis le résout s'il est relié au tableau.
+function clore(app, pariRec, quand) {
+  const p = pariDepuisRecord(pariRec);
+  const maintenant = Date.now();
+  const t = quand ? dateMs(quand) : maintenant;
+  if (!t) throw erreur("Date de clôture invalide.");
+  if (p.statut === "brouillon") throw erreur("Ce pari est en brouillon : publie-le ou supprime-le.");
+  if (p.statut === "resolu") throw erreur("Ce pari a déjà son résultat.");
+  if (t > maintenant + 60000) throw erreur("La clôture anticipée ne peut pas être dans le futur : modifie plutôt la date de clôture du pari.");
+  if (t < dateMs(p.ouverture)) throw erreur("La clôture ne peut pas être avant l'ouverture du pari.");
+  if (t >= dateMs(p.cloture)) throw erreur("Ce pari est déjà clos.");
+  pariRec.set("cloture", new Date(t).toISOString());
+  app.save(pariRec);
+  return rembobiner(app, pariRec);
+}
+
+// Paris ouverts qui vont se clore si le tableau est enregistré : un candidat d'un pari « désistement »
+// reçoit une date de retrait, ou un pressenti d'un pari « candidature » reçoit une date de déclaration.
+// lignes : les candidats tels qu'ils vont être enregistrés ({ id, nom, donnees }).
+function impactsTableau(app, lignes) {
+  const maintenant = Date.now();
+  const actuels = {};
+  app.findRecordsByFilter("candidats", "id != ''", "", 0, 0).forEach((r) => { actuels[r.id] = donneesCandidat(r); });
+  const impacts = [];
+  app.findRecordsByFilter("paris", "statut = 'publie'", "cloture", 0, 0).forEach((rec) => {
+    const p = pariDepuisRecord(rec);
+    const lien = LIENS[(p.config || {}).lien];
+    if (!lien || !lien.auto) return;
+    const ouverture = dateMs(p.ouverture);
+    if (maintenant < ouverture || maintenant >= dateMs(p.cloture)) return;
+    const ids = (p.options || []).map((o) => o.id);
+    let premier = null;
+    let noms = [];
+    lignes.forEach((l) => {
+      if (!l.id || ids.indexOf(l.id) < 0) return;
+      const nouveau = l.donnees[lien.auto];
+      if (!nouveau) return;
+      if (actuels[l.id] && actuels[l.id][lien.auto] === nouveau) return;
+      const t = debutJourParis(nouveau);
+      if (t + 86400000 <= ouverture || t > maintenant) return;
+      if (premier === null || t < premier) { premier = t; noms = [l.nom]; }
+      else if (t === premier) noms.push(l.nom);
+    });
+    if (premier === null) return;
+    impacts.push({
+      pari: p.id, titre: p.titre, cloture: new Date(Math.max(premier, ouverture)).toISOString(),
+      jour: aujourdhuiParis(premier + 12 * 3600000), candidats: noms, quoi: lien.auto === "date_retrait" ? "retrait" : "declaration",
+    });
+  });
+  return impacts;
+}
+
 // ---------- Accès aux données ----------
 
 function trouver(collection, filtre, params) {
@@ -1580,7 +2105,23 @@ function guildeDepuisRecord(g) {
 }
 
 function candidatDepuisRecord(c) {
-  return { id: c.id, nom: c.getString("nom"), parti: c.getString("parti"), statut: c.getString("statut"), bord: donneesCandidat(c).bord };
+  const d = donneesCandidat(c);
+  return { id: c.id, nom: c.getString("nom"), parti: c.getString("parti"), statut: c.getString("statut"), bord: d.bord,
+    date_declaration: d.date_declaration, date_retrait: d.date_retrait, rallie_a: d.rallie_a };
+}
+
+// Les pubs des guildes : une liste d'images, chacune avec l'adresse publique de son fichier.
+// guilde : ne garder que les pubs de cette guilde (celle du joueur).
+function pubsDesGuildes(app, guilde) {
+  const pubs = [];
+  app.findRecordsByFilter("guildes", "id != ''", "ordre", 0, 0).forEach((g) => {
+    if (guilde && g.id !== guilde) return;
+    (g.get("pubs") || []).forEach((f) => {
+      const nom = String(f);
+      if (nom) pubs.push({ guilde: g.id, nom: g.getString("nom"), fichier: nom, url: "/api/files/guildes/" + g.id + "/" + encodeURIComponent(nom) });
+    });
+  });
+  return pubs;
 }
 
 function duelDepuisRecord(d) {
@@ -1599,4 +2140,6 @@ module.exports = {
   NOMS_TYPES, LIENS, nombreOuNull, ajusterSomme, cotesPremierTour, cotesSecondTour, moyennesSondages, rapprocher, slug,
   importerCandidats, calculerCotesParrainages, derniereCandidature, coteParrainages,
   renommerDansParis, etatTableau, lireScrutin, ecrireScrutin, donneesCandidat, contexteTableau, optionsReliees, synchroniserParis, cotesAffichees, importerSondages,
+  debutJourParis, aujourdhuiParis, lireJour, enLiceA, pressentiA, premierEvenement, pointsProximite,
+  ajouterHistorique, rembobiner, clore, impactsTableau, PERSONNE, pubsDesGuildes,
 };
