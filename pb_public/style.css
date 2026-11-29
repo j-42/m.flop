@@ -1240,23 +1240,8 @@ main.large { max-width: 82rem; }
 .admin-table td.num, .admin-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .admin-table tfoot th { border-bottom: 0; color: var(--encre); }
 tr.cache { display: none; }
-.tableau-candidats td { padding: .375rem .25rem; }
-.tableau-candidats td:first-child input { min-width: 11rem; }
-.tableau-candidats td:nth-child(2) input { min-width: 9rem; }
-.tableau-candidats td:nth-child(3) select { min-width: 9rem; }
-.tableau-candidats td.pct { width: 6rem; }
-.tableau-candidats td.pct input { text-align: right; }
-.tableau-candidats tr.statut-retire td, .tableau-candidats tr.statut-non_retenu td { opacity: .65; }
-.tableau-candidats tr.statut-officiel td:first-child input { border-color: var(--vert); }
-.etape-scrutin { display: flex; gap: .75rem; align-items: flex-start; padding: .5rem 0; cursor: pointer; }
-.etape-scrutin input { width: 1.25rem; height: 1.25rem; margin-top: .2rem; accent-color: var(--tampon); flex: none; }
-.etape-scrutin small { display: block; color: var(--ardoise); font-size: .875rem; }
 .scores-saisie td.pct { width: 9rem; }
 .scores-saisie input { text-align: right; }
-.tableau-candidats tr.a-supprimer td { opacity: .45; text-decoration: line-through; }
-.tableau-candidats tr.a-supprimer td.actions { opacity: 1; text-decoration: none; }
-.tableau-candidats tr.nouveau td:first-child input { border-color: var(--or); }
-.tableau-candidats td:nth-child(4) select { min-width: 10rem; }
 .carte-import .bouton { margin-bottom: 1rem; }
 
 .carte-import h4 { margin: 1.5rem 0 .25rem; font-size: 1rem; }
@@ -1283,8 +1268,6 @@ tr.cache { display: none; }
 .vote-libre { display: block; margin-top: .5rem; }
 .vote-libre small { display: block; color: var(--ardoise); margin-bottom: .25rem; }
 
-.tableau-candidats .date-cand input { width: 7.5rem; }
-.tableau-candidats select[data-tab="rallie_a"] { min-width: 9rem; }
 
 .carte-guilde { border-left: 10px solid var(--c, var(--filet-fort)); }
 .galerie-pubs { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .75rem; margin: .75rem 0; }
@@ -1327,3 +1310,49 @@ input[type="color"] { width: 3.5rem; height: 2.75rem; padding: .125rem; border: 
 .guide-admin code { font-size: .875em; padding: .0625rem .3125rem; border-radius: 4px; background: var(--survol); }
 .guide-admin li { margin-bottom: .25rem; }
 .guide-admin .defile { margin-bottom: 1rem; }
+
+/* ---------- Tableau des candidats : largeurs minimales, groupes de colonnes, contrôles ---------- */
+.tableau-candidats { min-width: 110rem; }
+.tableau-candidats td { padding: .375rem .25rem; }
+.tableau-candidats input[data-tab="nom"] { min-width: 12rem; }
+.tableau-candidats input[data-tab="parti"] { min-width: 10rem; }
+.tableau-candidats select[data-tab="statut"] { min-width: 8.5rem; }
+.tableau-candidats select[data-tab="bord"] { min-width: 10rem; }
+.tableau-candidats input[data-tab="date_declaration"], .tableau-candidats input[data-tab="date_retrait"] { width: 8rem; min-width: 8rem; }
+.tableau-candidats select[data-tab="rallie_a"] { min-width: 10rem; }
+.tableau-candidats td.pct { width: auto; }
+.tableau-candidats td.pct input { min-width: 6.5rem; width: 6.5rem; text-align: right; padding-right: .25rem; }
+.tableau-candidats input[data-tab="parrainages"] { min-width: 6.5rem; width: 6.5rem; }
+.tableau-candidats thead tr.groupes th { text-align: center; color: var(--encre); font-size: .875rem; border-bottom: 2px solid var(--encre); }
+.tableau-candidats thead tr.groupes th:empty { border-bottom: 0; }
+.tableau-candidats thead th small { font-weight: 400; color: var(--ardoise); }
+.tableau-candidats tr.statut-retire td, .tableau-candidats tr.statut-non_retenu td { opacity: .65; }
+.tableau-candidats tr.statut-officiel input[data-tab="nom"] { border-color: var(--vert); }
+.tableau-candidats tr.nouveau input[data-tab="nom"] { border-color: var(--or); }
+.tableau-candidats tr.a-supprimer td { opacity: .45; text-decoration: line-through; }
+.tableau-candidats tr.a-supprimer td.actions { opacity: 1; text-decoration: none; }
+.tableau-candidats tr.ligne-erreur td { background: var(--tampon-fond); opacity: 1; }
+.tableau-candidats tr.ligne-alerte td { background: var(--or-fond); }
+.tableau-candidats td.controle { width: 2rem; text-align: center; }
+.pastille { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; font-weight: 800; font-size: .875rem; cursor: help; }
+.pastille-erreur { background: var(--tampon); color: #FFFFFF; }
+.pastille-alerte { background: var(--or); color: #FFFFFF; }
+.controle-ok { color: var(--vert); }
+#alertes-tableau ul, #erreurs-tableau ul { margin: .5rem 0 0; padding-left: 1.25rem; }
+#alertes-tableau summary { cursor: pointer; }
+.visuellement-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.etape-scrutin { padding: .625rem 0; border-bottom: 1px solid var(--filet); }
+.etape-scrutin:last-child { border-bottom: 0; }
+.etape-scrutin label { display: flex; gap: .75rem; align-items: center; cursor: pointer; }
+.etape-scrutin input { width: 1.25rem; height: 1.25rem; accent-color: var(--tampon); flex: none; }
+.etape-scrutin small { display: block; color: var(--ardoise); font-size: .875rem; margin: .25rem 0 0 2rem; }
+
+.ou-admin { border: 2px dashed var(--filet-fort); border-radius: var(--rayon-petit); padding: .75rem 1rem; margin: 0 0 1.25rem; background: var(--carte); }
+.ou-admin h3 { margin: 0 0 .5rem; font-size: 1rem; }
+.ou-admin p { margin: 0; }
+.ou-admin dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0 0 .5rem; font-size: .9375rem; }
+.ou-admin dt { font-weight: 700; }
+.ou-admin dd { margin: 0; }
+@media (max-width: 520px) { .ou-admin dl { grid-template-columns: 1fr; } }
+

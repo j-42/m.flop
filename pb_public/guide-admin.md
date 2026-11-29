@@ -18,11 +18,29 @@ Le tableau de bord `/_/` montre tous les pronos, y compris ceux des paris encore
 | Onglet | Contenu |
 |---|---|
 | Paris | La liste de tous les paris, avec leur état. Boutons Modifier, Clore et Résultat. Création d'un nouveau pari |
-| Candidats | Le tableau unique des candidats : statuts, dates de déclaration et de retrait, ralliements, parrainages, intentions de vote, scores. Les cases d'avancement du scrutin. Les imports |
+| Candidats | Le tableau unique des candidats : statuts, dates de déclaration et de retrait, ralliements, parrainages, sondages et résultats des deux tours. Les cases d'avancement du scrutin. Les contrôles. Les imports |
 | Guildes | Nom et couleur de chaque guilde, et ses fausses pubs |
 | Invitations | Les codes d'invitation, à usage unique ou de groupe |
 | Joueurs | La liste des joueurs, leur guilde et leur rôle |
 | Guide | Ce guide |
+
+## Où est administré quoi
+
+Chaque donnée se saisit à un seul endroit. La page **Modifier** et la page **Résultat** de chaque pari rappellent d'où viennent ses réponses, ses cotes et son résultat, et la colonne **Résultat** de la liste des paris indique « Tableau » ou « À la main ».
+
+| Donnée | Où |
+|---|---|
+| Candidats, statuts, dates de déclaration et de retrait, ralliements | Onglet Candidats, tableau |
+| Nombre de parrainages, cote 500 signatures | Onglet Candidats, tableau, groupe « Parrainages » |
+| Sondages et résultats des deux tours, en % | Onglet Candidats, tableau, groupes « 1er tour » et « 2nd tour » |
+| Vote blanc et abstention réels | Onglet Candidats, « Hors candidats » |
+| Déclenchement des résultats des parrainages et des deux tours | Onglet Candidats, les trois cases d'avancement du scrutin |
+| Cotes calculées (podium, flop, premier, dernier, élu) | Calculées depuis les sondages du tableau, jamais saisies |
+| Titre, dates, coefficient, barème, statut d'un pari | Onglet Paris, page Modifier du pari |
+| Cotes saisies à la main (Boulet des signatures) et points fixes | Onglet Paris, page Modifier du pari |
+| Résultat d'un pari non relié (top d'un sondage, pari ponctuel) et de l'entartage | Onglet Paris, page Résultat du pari |
+
+La page Résultat d'un pari relié au tableau n'a pas de formulaire : elle affiche le résultat que donne le tableau, ou la condition qui manque.
 
 ## La vie d'un pari
 
@@ -71,10 +89,14 @@ L'onglet **Candidats** est la source unique d'information sur les candidats. Les
 | Déclaré le | Date de déclaration de candidature |
 | Retiré le | Date de retrait |
 | Rallié à | Le candidat qu'il soutient en se retirant, s'il en soutient un |
-| Parrainages | Nombre de parrainages validés par le Conseil constitutionnel |
-| Cote 500 sig. | Ancienne cote du pari oui ou non des 500 signatures, encore utilisée si ce pari existe |
-| Intentions T1 et T2 | Moyenne des sondages, d'où le jeu calcule les cotes des paris du 1er tour et de l'élu |
-| Score T1 et T2 | Résultats officiels |
+| Parrainages : nombre | Nombre de parrainages validés par le Conseil constitutionnel |
+| Parrainages : cote 500 sig. % | Cote du pari oui ou non des 500 signatures, de 1 à 99 % |
+| 1er tour : sondage % | Moyenne des sondages du 1er tour, d'où le jeu calcule les cotes du podium, du flop 3, du premier et du dernier |
+| 1er tour : résultat % | Résultat officiel du 1er tour, en % des exprimés |
+| 2nd tour : sondage % | Intentions de vote du 2nd tour des deux finalistes, d'où le jeu calcule la cote de l'élu |
+| 2nd tour : résultat % | Résultat officiel du 2nd tour, en % des exprimés |
+
+La première colonne affiche une pastille sur les lignes à vérifier : rouge pour une erreur qui bloquera l'enregistrement, orange pour un point à vérifier. Le détail s'affiche au survol de la pastille et dans l'encadré au-dessus du tableau, mis à jour pendant la saisie.
 
 ### Les règles automatiques des statuts et des dates
 
@@ -97,9 +119,28 @@ Plusieurs paris prennent les candidats « en lice » à leur date d'ouverture. U
 
 Un candidat « Retiré » sans date de retrait compte comme retiré depuis toujours. Les dates sont comptées à minuit, heure de Paris : un retrait le 10 février compte à partir du 10 février à 0 h.
 
+### Les contrôles à l'enregistrement
+
+Le tableau est contrôlé à chaque enregistrement. S'il reste une erreur, rien n'est enregistré et la liste des erreurs s'affiche au-dessus du tableau.
+
+| Contrôle bloquant | Quand |
+|---|---|
+| Plus aucun candidat « Déclaré » : chacun est « Officiel », « Non retenu » ou « Retiré » | Case « liste officielle » cochée |
+| Au moins un candidat « Officiel » | Case « liste officielle » cochée |
+| Chaque « Officiel » a un nombre de parrainages, au moins 500 | Case « liste officielle » cochée |
+| La case « liste officielle » est cochée | Case « 1er tour » cochée |
+| Chaque « Officiel » a un résultat au 1er tour, et le total fait 100 %, à 1 point près | Case « 1er tour » cochée |
+| Vote blanc et abstention du 1er tour saisis | Case « 1er tour » cochée |
+| La case « 1er tour » est cochée | Case « 2nd tour » cochée |
+| Les deux finalistes ont un résultat au 2nd tour, et le total fait 100 %, à 1 point près | Case « 2nd tour » cochée |
+| Vote blanc et abstention du 2nd tour saisis | Case « 2nd tour » cochée |
+| Pas de date dans le futur, pas de retrait avant la déclaration, des parrainages entiers | Toujours |
+
+Les points à vérifier, signalés en orange, n'empêchent pas d'enregistrer : un « Déclaré » ou un « Officiel » sans date de déclaration, un « Retiré » sans date de retrait, une date de retrait sur un candidat qui n'est pas « Retiré » (il le deviendra), un pressenti avec une date de déclaration (il deviendra « Déclaré »), un ralliement sans date de retrait, un « Officiel » sous 500 parrainages avant que la liste soit cochée, 500 parrainages ou plus pour un candidat qui n'est pas « Officiel » (la règle des 30 départements peut l'expliquer), un résultat au 1er tour pour un candidat qui n'est pas « Officiel ».
+
 ### Les cases d'avancement du scrutin
 
-Sous le tableau, trois cases déclenchent la résolution des paris reliés :
+Au-dessus du tableau, trois cases déclenchent la résolution des paris reliés. Ce sont les seuls déclencheurs des résultats des parrainages et des deux tours. Chaque case liste les données qu'elle utilise et les paris qu'elle résout, avec leur état.
 
 | Case | Paris résolus |
 |---|---|
@@ -108,6 +149,8 @@ Sous le tableau, trois cases déclenchent la résolution des paris reliés :
 | Les résultats du 2nd tour sont définitifs | Élu, score de l'élu, scores, abstention, vote blanc, Mon vote au 2nd tour |
 
 Un pari n'est résolu qu'après sa clôture. Si tu corriges une donnée du tableau ensuite, un parrainage ou un score par exemple, les résultats et les points sont recalculés.
+
+À l'enregistrement, cocher une case demande une confirmation : la fenêtre liste les paris qui vont être résolus tout de suite (ceux déjà clos) ou à leur clôture, et rappelle ce qu'il faut avoir vérifié. Décocher une case demande aussi une confirmation : les paris résolus par cette case repassent en attente de résultat, et les points qu'ils avaient rapportés sont retirés. C'est la façon de revenir sur une case cochée trop tôt.
 
 ## Les événements de candidats et leurs effets
 
@@ -150,13 +193,13 @@ Ainsi, personne ne profite de la nouvelle. Une clôture ne peut pas être fixée
 
 Leur résultat est calculé tout seul, dès que le pari est clos et que le tableau contient l'information : une case d'avancement cochée, des parrainages, une date de retrait. La résolution se fait à chaque enregistrement du tableau, et toutes les 10 minutes.
 
-La page **Résultat** d'un pari relié affiche ce que le tableau donne, ou la condition qui manque. Le bouton **Appliquer le tableau maintenant** force le calcul sans attendre. Pour corriger un résultat relié, corrige le tableau : un résultat saisi à la main serait remplacé par celui du tableau dès qu'il en donne un.
+Leur résultat ne se saisit jamais à la main. Leur page **Résultat** n'a pas de formulaire : elle affiche le résultat appliqué, celui que le tableau donne, ou la condition qui manque, avec un bouton **Appliquer maintenant** quand le tableau donne un résultat pas encore appliqué. Pour corriger un résultat, corrige le tableau. Pour le retirer, décoche la case d'avancement correspondante. Si le tableau ne donne plus de résultat, le pari repasse en attente et ses points retombent à 0.
 
 Une exception : « Le prochain entarté » est relié au tableau pour sa liste de noms seulement, et son résultat se saisit à la main.
 
 ### Les paris non reliés
 
-Un bouton rouge **Résultat** apparaît dans la liste dès que le pari est clos, et un bandeau signale les paris en attente. Saisis le résultat, puis clique sur **Enregistrer le résultat et calculer les points**.
+Un bouton rouge **Résultat** apparaît dans la liste dès que le pari est clos, et un bandeau signale les paris en attente. Pour un pari relié au tableau, le bouton s'appelle **Voir le résultat** et un autre bandeau liste les paris qui attendent le tableau. Saisis le résultat, puis clique sur **Enregistrer le résultat et calculer les points**.
 
 Une correction se fait de la même façon : saisis le bon résultat, tout est recalculé. **Annuler le résultat** remet le pari en attente et ses points à zéro.
 
@@ -183,7 +226,7 @@ Les candidats du 1er tour sont ceux de la liste officielle dès qu'il y en a, si
 
 ### Maintenant, pendant la campagne
 
-1. Tiens le tableau à jour : nouveaux déclarés, pressentis, retraits avec leur date. Les imports de l'onglet Candidats aident pour les candidats et les intentions de vote.
+1. Tiens le tableau à jour : nouveaux déclarés, pressentis, retraits avec leur date. Les imports de l'onglet Candidats aident pour les candidats, leurs dates de déclaration et les intentions de vote.
 2. Publie « Le prochain qui se désiste », « Le prochain qui se présente » et « Le prochain entarté ». Ils n'ont pas de cote : vérifie seulement le nombre de points d'une bonne réponse, 100 par défaut. Leur date de clôture prévue est la fin de la collecte des parrainages : avance-la si besoin.
 3. Publie « Les ralliements ».
 4. Pour chaque retrait ou déclaration, saisis la date dans le tableau et confirme la clôture proposée.
@@ -196,20 +239,20 @@ Publie les deux paris des parrainages et « Combien de candidats sur la liste of
 
 ### À la publication de la liste officielle, mi-mars 2027
 
-1. Passe les candidats retenus en « Officiel », les autres en « Non retenu ».
-2. Saisis les parrainages de chacun.
-3. Coche « La liste officielle est publiée » et enregistre : les paris des parrainages se résolvent.
+1. Passe les candidats retenus en « Officiel », les autres en « Non retenu » ou « Retiré » : plus aucun « Déclaré ».
+2. Saisis les parrainages de chacun, au moins 500 pour chaque « Officiel ».
+3. Coche « La liste officielle est publiée », enregistre et confirme : les paris des parrainages se résolvent. S'il reste une incohérence, rien n'est enregistré et la liste des erreurs s'affiche.
 4. Ouvre les paris du 1er tour : leurs réponses sont désormais les candidats officiels.
 
 ### Le soir du 1er tour, et les jours suivants
 
-1. Saisis les scores du 1er tour, le vote blanc et l'abstention.
-2. Coche « Les résultats du 1er tour sont définitifs » et enregistre.
+1. Saisis le résultat du 1er tour de chaque candidat « Officiel » (total 100 %), le vote blanc et l'abstention.
+2. Coche « Les résultats du 1er tour sont définitifs », enregistre et confirme.
 3. Les finalistes sont ajoutés aux paris du 2nd tour : saisis les intentions du 2nd tour, vérifie les cotes de l'élu, puis publie les paris du 2nd tour.
 
 ### Le soir du 2nd tour
 
-Saisis les scores, le vote blanc et l'abstention, coche « Les résultats du 2nd tour sont définitifs » et enregistre. Quand tous les paris publiés ont leur résultat, les trophées deviennent définitifs.
+Saisis le résultat du 2nd tour des deux finalistes (total 100 %), le vote blanc et l'abstention, coche « Les résultats du 2nd tour sont définitifs », enregistre et confirme. Quand tous les paris publiés ont leur résultat, les trophées deviennent définitifs.
 
 ## Les barèmes
 

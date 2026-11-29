@@ -136,8 +136,6 @@ routerAdd("GET", "/api/jeu/etat", (e) => {
     joueurs: joueurs.map((j) => ({ id: j.id, pseudo: j.pseudo, guilde: j.guilde })),
     candidats: candidats,
     paris: paris,
-    // Chaque joueur ne voit que les pubs de sa propre guilde.
-    pubs: lib.pubsDesGuildes($app, moi.guilde),
     serveur: new Date().toISOString(),
   });
 }, $apis.requireAuth("users"));
@@ -167,13 +165,9 @@ routerAdd("POST", "/api/jeu/parier", (e) => {
     prono.set("points", 0);
     prono.set("modifs", 0);
   }
-  const le = new Date().toISOString();
   prono.set("reponse", reponse);
-  prono.set("parie_le", le);
-  $app.runInTransaction((tx) => {
-    tx.save(prono);
-    lib.ajouterHistorique(tx, e.auth.id, p.id, reponse, le);
-  });
+  prono.set("parie_le", new Date().toISOString());
+  $app.save(prono);
   return e.json(200, { ok: true });
 }, $apis.requireAuth("users"));
 
@@ -185,12 +179,7 @@ routerAdd("POST", "/api/jeu/retirer", (e) => {
   if (!rec) throw new NotFoundError("Ce pari n’existe pas.");
   if (lib.etatPari(lib.pariDepuisRecord(rec), Date.now()) !== "ouvert") throw new BadRequestError("Ce pari est clos.");
   const prono = lib.trouver("pronos", "joueur = {:j} && pari = {:p}", { j: e.auth.id, p: rec.id });
-  if (prono) {
-    $app.runInTransaction((tx) => {
-      tx.delete(prono);
-      lib.ajouterHistorique(tx, e.auth.id, rec.id, null);
-    });
-  }
+  if (prono) $app.delete(prono);
   return e.json(200, { ok: true });
 }, $apis.requireAuth("users"));
 
@@ -265,9 +254,7 @@ routerAdd("POST", "/api/jeu/admin/pari", (e) => {
     const existant = b.id ? lib.trouver("paris", "id = {:id}", { id: String(b.id) }) : null;
     const avant = existant ? lib.pariDepuisRecord(existant) : null;
     const nb = existant ? $app.countRecords("pronos", $dbx.exp("pari = {:p}", { p: existant.id })) : 0;
-    const manuel = !!lib.LIENS[b.config.lien].cotesManuelles;
-    const base = { type: b.type, config: b.config, ouverture: lib.versISO(b.ouverture), cloture: avant ? avant.cloture : lib.versISO(b.cloture),
-      options: manuel ? (b.options || []) : avant ? avant.options : [] };
+    const base = { type: b.type, config: b.config, cloture: avant ? avant.cloture : lib.versISO(b.cloture), options: avant ? avant.options : [] };
     const options = lib.optionsReliees(base, lib.contexteTableau($app), nb, Date.now());
     if (options) b.options = options;
   }
@@ -284,13 +271,9 @@ routerAdd("POST", "/api/jeu/admin/pari", (e) => {
   } else {
     rec = new Record($app.findCollectionByNameOrId("paris"));
   }
-  const ancienneCloture = b.id ? lib.dateMs(rec.getString("cloture")) : 0;
   ["titre", "description", "type", "phase", "ouverture", "cloture", "coef", "options", "config", "statut"].forEach((k) => rec.set(k, d[k]));
   $app.runInTransaction((tx) => {
     tx.save(rec);
-    // Clôture avancée dans le passé : les réponses données après la nouvelle clôture ne comptent pas.
-    const nouvelle = lib.dateMs(d.cloture);
-    if (ancienneCloture && nouvelle < ancienneCloture && nouvelle <= Date.now()) lib.rembobiner(tx, rec);
     if (d.statut === "resolu") lib.recalculerPoints(tx, rec);
   });
   // Un pari relié déjà clos est résolu tout de suite si le tableau contient son résultat.
@@ -373,107 +356,6 @@ routerAdd("POST", "/api/jeu/admin/candidat", (e) => {
   });
   lib.synchroniserParis($app);
   return e.json(200, { ok: true, id: rec.id });
-}, $apis.requireAuth("users"));
-
-// Clôture anticipée : maintenant, ou à une date passée (un entartage d'hier, par exemple).
-routerAdd("POST", "/api/jeu/admin/clore", (e) => {
-  const lib = require(`${__hooks}/jeu_lib.js`);
-  lib.exigerAdmin(e);
-  const b = e.requestInfo().body || {};
-  const rec = lib.trouver("paris", "id = {:id}", { id: String(b.pari || "") });
-  if (!rec) throw new NotFoundError("Ce pari n’existe pas.");
-  let n = 0;
-  $app.runInTransaction((tx) => {
-    const r = tx.findRecordById("paris", rec.id);
-    n = lib.clore(tx, r, b.date ? String(b.date) : "");
-  });
-  const bilan = lib.synchroniserParis($app);
-  return e.json(200, { ok: true, rembobines: n, bilan: bilan });
-}, $apis.requireAuth("users"));
-
-// Ce que le tableau des candidats donne comme résultat pour un pari relié, sans rien enregistrer.
-routerAdd("GET", "/api/jeu/admin/apercu-resultat", (e) => {
-  const lib = require(`${__hooks}/jeu_lib.js`);
-  lib.exigerAdmin(e);
-  const rec = lib.trouver("paris", "id = {:id}", { id: String(e.request.url.query().get("pari") || "") });
-  if (!rec) throw new NotFoundError("Ce pari n’existe pas.");
-  const p = lib.pariDepuisRecord(rec);
-  const lien = lib.LIENS[(p.config || {}).lien];
-  if (!lien) return e.json(200, { relie: false });
-  let resultat = null;
-  try {
-    const brut = lien.resultat(lib.contexteTableau($app), p);
-    resultat = brut ? lib.normaliserResultat(p, brut) : null;
-  } catch (err) {
-    resultat = null;
-  }
-  return e.json(200, { relie: true, manuel: !!lien.resultatManuel, resultat: resultat });
-}, $apis.requireAuth("users"));
-
-// Relance la résolution des paris reliés (sinon faite toutes les 10 minutes).
-routerAdd("POST", "/api/jeu/admin/synchroniser", (e) => {
-  const lib = require(`${__hooks}/jeu_lib.js`);
-  lib.exigerAdmin(e);
-  return e.json(200, { ok: true, bilan: lib.synchroniserParis($app) });
-}, $apis.requireAuth("users"));
-
-// ---------- Guildes : nom, couleur et fausses pubs ----------
-routerAdd("GET", "/api/jeu/admin/guildes", (e) => {
-  const lib = require(`${__hooks}/jeu_lib.js`);
-  lib.exigerAdmin(e);
-  const membres = {};
-  lib.tous("users").forEach((u) => { const g = u.getString("guilde"); membres[g] = (membres[g] || 0) + 1; });
-  const pubs = lib.pubsDesGuildes($app);
-  const guildes = lib.tous("guildes", "", "ordre").map((g) => Object.assign(lib.guildeDepuisRecord(g), {
-    membres: membres[g.id] || 0, pubs: pubs.filter((p) => p.guilde === g.id),
-  }));
-  return e.json(200, { guildes: guildes });
-}, $apis.requireAuth("users"));
-
-routerAdd("POST", "/api/jeu/admin/guilde-maj", (e) => {
-  const lib = require(`${__hooks}/jeu_lib.js`);
-  lib.exigerAdmin(e);
-  const b = e.requestInfo().body || {};
-  const g = lib.trouver("guildes", "id = {:id}", { id: String(b.id || "") });
-  if (!g) throw new NotFoundError("Cette guilde n’existe pas.");
-  const nom = String(b.nom || "").trim();
-  if (!nom) throw new BadRequestError("Le nom de la guilde est obligatoire.");
-  const couleur = String(b.couleur || "").trim();
-  if (couleur && !/^#[0-9a-fA-F]{6}$/.test(couleur)) throw new BadRequestError("La couleur doit être au format #RRVVBB.");
-  g.set("nom", nom.slice(0, 80));
-  if (couleur) g.set("couleur", couleur);
-  $app.save(g);
-  return e.json(200, { ok: true });
-}, $apis.requireAuth("users"));
-
-// Ajout d'images ou de GIF : formulaire multipart, champ « fichiers ».
-routerAdd("POST", "/api/jeu/admin/guilde-pub", (e) => {
-  const lib = require(`${__hooks}/jeu_lib.js`);
-  lib.exigerAdmin(e);
-  const id = String(e.request.formValue("id") || "");
-  const g = lib.trouver("guildes", "id = {:id}", { id: id });
-  if (!g) throw new NotFoundError("Cette guilde n’existe pas.");
-  let fichiers = [];
-  try { fichiers = e.findUploadedFiles("fichiers") || []; } catch (err) { fichiers = []; }
-  if (!fichiers.length) throw new BadRequestError("Choisis au moins une image.");
-  g.set("pubs+", fichiers);
-  try {
-    $app.save(g);
-  } catch (err) {
-    throw new BadRequestError("Image refusée : formats acceptés PNG, JPEG, GIF et WebP, 5 Mo au plus par image, 30 images par guilde.");
-  }
-  return e.json(200, { ok: true });
-}, $apis.requireAuth("users"));
-
-routerAdd("POST", "/api/jeu/admin/guilde-pub-supprimer", (e) => {
-  const lib = require(`${__hooks}/jeu_lib.js`);
-  lib.exigerAdmin(e);
-  const b = e.requestInfo().body || {};
-  const g = lib.trouver("guildes", "id = {:id}", { id: String(b.id || "") });
-  if (!g) throw new NotFoundError("Cette guilde n’existe pas.");
-  g.set("pubs-", [String(b.fichier || "")]);
-  $app.save(g);
-  return e.json(200, { ok: true });
 }, $apis.requireAuth("users"));
 
 routerAdd("GET", "/api/jeu/admin/invitations", (e) => {
@@ -559,35 +441,14 @@ routerAdd("POST", "/api/jeu/admin/tableau", (e) => {
     return n;
   };
   const supprimes = (b.supprimes || []).map(String).filter(Boolean);
-  const avantStatut = {};
-  lib.tous("candidats").forEach((r) => { avantStatut[r.id] = r.getString("statut"); });
-  const aujourdhui = lib.aujourdhuiParis();
   const lignes = (b.candidats || []).filter((c) => supprimes.indexOf(String(c.id || "")) < 0).map((c) => {
     const nom = String(c.nom || "").trim();
     if (!nom) throw new BadRequestError("Chaque candidat doit avoir un nom.");
-    let statut = lib.STATUTS_CANDIDAT.indexOf(c.statut) >= 0 ? c.statut : "declare";
-    let declaration = lib.lireJour(c.date_declaration, "La date de déclaration de « " + nom + " »");
-    let retrait = lib.lireJour(c.date_retrait, "La date de retrait de « " + nom + " »");
-    if (declaration && debutApres(declaration)) throw new BadRequestError("La date de déclaration de « " + nom + " » est dans le futur.");
-    if (retrait && debutApres(retrait)) throw new BadRequestError("La date de retrait de « " + nom + " » est dans le futur.");
-    if (declaration && retrait && retrait < declaration) throw new BadRequestError("« " + nom + " » ne peut pas se retirer avant de s'être déclaré.");
-    // Une date de retrait fait passer en « Retiré » ; « Retiré » sans date prend la date du jour.
-    if (retrait) statut = "retire";
-    else if (statut === "retire" && avantStatut[c.id] !== "retire") retrait = aujourdhui;
-    // Un pressenti qui devient candidat sans date de déclaration est déclaré aujourd'hui.
-    if (statut === "pressenti" && declaration) statut = "declare";
-    if (!declaration && avantStatut[c.id] === "pressenti" && (statut === "declare" || statut === "officiel")) declaration = aujourdhui;
-    const nbParrainages = lib.nombreOuNull(c.parrainages);
-    if (c.parrainages !== "" && c.parrainages !== null && c.parrainages !== undefined &&
-        (nbParrainages === null || nbParrainages < 0 || nbParrainages > 5000 || Math.round(nbParrainages) !== nbParrainages)) {
-      throw new BadRequestError("Les parrainages de « " + nom + " » : un nombre entier entre 0 et 5 000.");
-    }
-    const rallie = retrait && c.rallie_a && String(c.rallie_a) !== String(c.id || "") ? String(c.rallie_a) : null;
     return {
       id: String(c.id || ""),
       nom: nom.slice(0, 80),
       parti: String(c.parti || "").trim().slice(0, 120),
-      statut: statut,
+      statut: lib.STATUTS_CANDIDAT.indexOf(c.statut) >= 0 ? c.statut : "declare",
       donnees: {
         cote_parrainages: lire(c.cote_parrainages, 1, 99, "La cote des 500 signatures", nom),
         intention_t1: lire(c.intention_t1, 0, 100, "L'intention de vote au 1er tour", nom),
@@ -595,23 +456,9 @@ routerAdd("POST", "/api/jeu/admin/tableau", (e) => {
         score_t1: lire(c.score_t1, 0, 100, "Le score au 1er tour", nom),
         score_t2: lire(c.score_t2, 0, 100, "Le score au 2nd tour", nom),
         bord: lib.BORDS.indexOf(c.bord) >= 0 ? c.bord : "",
-        date_declaration: declaration,
-        date_retrait: retrait,
-        rallie_a: rallie,
-        parrainages: nbParrainages,
       },
     };
   });
-  function debutApres(jour) { return lib.debutJourParis(jour) > Date.now(); }
-  // Un ralliement vise un candidat du tableau.
-  const idsTableau = {};
-  lignes.forEach((l) => { if (l.id) idsTableau[l.id] = true; });
-  lignes.forEach((l) => {
-    if (l.donnees.rallie_a && !idsTableau[l.donnees.rallie_a]) throw new BadRequestError("« " + l.nom + " » se rallie à un candidat qui n'est plus dans le tableau.");
-  });
-  // Un retrait ou une déclaration qui clôt un pari ouvert doit être confirmé par l'admin.
-  const impacts = lib.impactsTableau($app, lignes);
-  if (impacts.length && !b.confirmer) return e.json(200, { ok: false, aConfirmer: impacts });
   const sb = b.scrutin || {};
   const s = lib.lireScrutin($app);
   s.liste_officielle = !!sb.liste_officielle;
@@ -668,19 +515,9 @@ routerAdd("POST", "/api/jeu/admin/tableau", (e) => {
       if (l.id && ancienNom !== l.nom) lib.renommerDansParis(tx, rec.id, l.nom);
     });
     lib.ecrireScrutin(tx, s);
-    // Clôtures provoquées par un retrait ou une déclaration, confirmées par l'admin.
-    impacts.forEach((i) => {
-      let pr = null;
-      try { pr = tx.findRecordById("paris", i.pari); } catch (err) { pr = null; }
-      if (!pr) return;
-      pr.set("cloture", i.cloture);
-      tx.save(pr);
-      lib.rembobiner(tx, pr);
-    });
   });
   const bilan = lib.synchroniserParis($app);
-  bilan.clos = impacts.length;
-  return e.json(200, Object.assign({ ok: true, bilan: bilan, clotures: impacts }, lib.etatTableau($app)));
+  return e.json(200, Object.assign({ ok: true, bilan: bilan }, lib.etatTableau($app)));
 }, $apis.requireAuth("users"));
 
 routerAdd("POST", "/api/jeu/admin/import-sondages", (e) => {

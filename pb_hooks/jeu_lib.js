@@ -1604,6 +1604,57 @@ const LIENS = {
   },
 };
 
+// La case d'avancement du scrutin qui déclenche le résultat de chaque pari relié.
+const ETAPE_DES_LIENS = {
+  parrainages: "liste_officielle", nb_officiels: "liste_officielle", parrainages_nb: "liste_officielle", boulet_parrainages: "liste_officielle",
+  podium_t1: "resultats_t1", flop_t1: "resultats_t1", boulet_t1: "resultats_t1", en_tete_t1: "resultats_t1", scores_t1: "resultats_t1",
+  abstention_t1: "resultats_t1", participation_t1: "resultats_t1", blanc_t1: "resultats_t1", vote_t1: "resultats_t1",
+  elu: "resultats_t2", score_vainqueur_t2: "resultats_t2", scores_t2: "resultats_t2", abstention_t2: "resultats_t2", blanc_t2: "resultats_t2", vote_t2: "resultats_t2",
+};
+
+// Contrôles de cohérence du tableau avant enregistrement. Renvoie la liste des erreurs bloquantes.
+// lignes : candidats tels qu'ils vont être enregistrés ; scrutin : cases et chiffres hors candidats.
+function controlesTableau(lignes, scrutin) {
+  const erreurs = [];
+  const nom = (l) => "« " + l.nom + " »";
+  const nb = (v) => (v === null || v === undefined ? null : Number(v));
+  const officiels = lignes.filter((l) => l.statut === "officiel");
+  if (scrutin.liste_officielle) {
+    lignes.filter((l) => l.statut === "declare").forEach((l) => {
+      erreurs.push(nom(l) + " est encore « Déclaré » : avec la liste officielle publiée, passe-le en « Officiel », « Non retenu » ou « Retiré ».");
+    });
+    if (!officiels.length) erreurs.push("Aucun candidat n'est « Officiel » : passe en « Officiel » les candidats de la liste du Conseil constitutionnel.");
+    officiels.forEach((l) => {
+      const n = nb(l.donnees.parrainages);
+      if (n === null) erreurs.push(nom(l) + " est « Officiel » sans nombre de parrainages : saisis-le.");
+      else if (n < 500) erreurs.push(nom(l) + " est « Officiel » avec " + n + " parrainage" + (n > 1 ? "s" : "") + " : il en faut au moins 500.");
+    });
+  }
+  const sommeScores = (liste, champ) => Math.round(liste.reduce((t, l) => t + (nb(l.donnees[champ]) || 0), 0) * 100) / 100;
+  const tour = (t) => (t === "t1" ? "1er tour" : "2nd tour");
+  const horsCandidats = (t) => {
+    const src = scrutin[t] || {};
+    if (src.blanc === null || src.blanc === undefined) erreurs.push("Le vote blanc du " + tour(t) + " n'est pas saisi.");
+    if (src.abstention === null || src.abstention === undefined) erreurs.push("L'abstention du " + tour(t) + " n'est pas saisie.");
+  };
+  if (scrutin.resultats_t1) {
+    if (!scrutin.liste_officielle) erreurs.push("Les résultats du 1er tour demandent que la liste officielle soit publiée : coche aussi cette case.");
+    officiels.forEach((l) => { if (nb(l.donnees.score_t1) === null) erreurs.push(nom(l) + " n'a pas de résultat au 1er tour."); });
+    const total = sommeScores(officiels, "score_t1");
+    if (officiels.length && Math.abs(total - 100) > 1) erreurs.push("Les résultats du 1er tour des candidats officiels font " + String(total).replace(".", ",") + " % au total : il faut 100 %, à 1 point près.");
+    horsCandidats("t1");
+  }
+  if (scrutin.resultats_t2) {
+    if (!scrutin.resultats_t1) erreurs.push("Les résultats du 2nd tour demandent que ceux du 1er tour soient définitifs : coche aussi cette case.");
+    const finalistes = officiels.filter((l) => nb(l.donnees.score_t1) !== null).sort((a, b) => nb(b.donnees.score_t1) - nb(a.donnees.score_t1)).slice(0, 2);
+    finalistes.forEach((l) => { if (nb(l.donnees.score_t2) === null) erreurs.push(nom(l) + " est au 2nd tour mais n'a pas de résultat au 2nd tour."); });
+    const total = sommeScores(finalistes, "score_t2");
+    if (finalistes.length === 2 && Math.abs(total - 100) > 1) erreurs.push("Les résultats du 2nd tour font " + String(total).replace(".", ",") + " % au total : il faut 100 %, à 1 point près.");
+    horsCandidats("t2");
+  }
+  return erreurs;
+}
+
 // Les réponses d'un pari relié, d'après le tableau. Sans pronos, la liste et les cotes suivent le tableau.
 // Avec des pronos, rien ne change, sauf sur un oui/non ou « Mon vote » encore ouvert : on peut y ajouter des noms.
 // Cotes manuelles (désistement, candidature, entartage, Boulet des signatures) : la liste vient du tableau,
@@ -1635,7 +1686,7 @@ function optionsReliees(pari, ctx, nbPronos, maintenant) {
 function synchroniserParis(app, resolutionSeule) {
   const ctx = contexteTableau(app);
   const maintenant = Date.now();
-  const bilan = { majs: 0, resolus: 0, corriges: 0 };
+  const bilan = { majs: 0, resolus: 0, corriges: 0, annules: 0 };
   app.findRecordsByFilter("paris", "id != ''", "", 0, 0).forEach((rec) => {
     const p = pariDepuisRecord(rec);
     const lien = LIENS[(p.config || {}).lien];
@@ -1667,6 +1718,19 @@ function synchroniserParis(app, resolutionSeule) {
       rec.set("resultat", res);
       rec.set("statut", "resolu");
       if (!rec.getString("resolu_le")) rec.set("resolu_le", new Date().toISOString());
+      app.runInTransaction((tx) => {
+        tx.save(rec);
+        recalculerPoints(tx, rec);
+      });
+      return;
+    }
+    // Source unique : un pari relié dont le tableau ne donne plus de résultat (case décochée, donnée effacée)
+    // repasse en attente, et ses points retombent à 0. Sauf les paris dont le résultat se saisit à la main.
+    if (!res && p.statut === "resolu" && !lien.resultatManuel && maintenant >= dateMs(p.cloture)) {
+      bilan.annules++;
+      rec.set("resultat", null);
+      rec.set("statut", "publie");
+      rec.set("resolu_le", "");
       app.runInTransaction((tx) => {
         tx.save(rec);
         recalculerPoints(tx, rec);
@@ -1715,7 +1779,7 @@ function etatTableau(app) {
     .map((p) => ({ id: p.id, titre: p.titre, lien: p.config.lien, statut: p.statut, cloture: p.cloture, nbOptions: (p.options || []).length,
       nbPronos: app.countRecords("pronos", $dbx.exp("pari = {:p}", { p: p.id })) }));
   const liens = {};
-  Object.keys(LIENS).forEach((k) => { liens[k] = { nom: LIENS[k].nom, type: LIENS[k].type, manuel: !!LIENS[k].cotesManuelles, sansCotes: !!LIENS[k].sansCotes, auto: LIENS[k].auto || "", resultatManuel: !!LIENS[k].resultatManuel }; });
+  Object.keys(LIENS).forEach((k) => { liens[k] = { nom: LIENS[k].nom, type: LIENS[k].type, manuel: !!LIENS[k].cotesManuelles, sansCotes: !!LIENS[k].sansCotes, auto: LIENS[k].auto || "", resultatManuel: !!LIENS[k].resultatManuel, etape: ETAPE_DES_LIENS[k] || "" }; });
   return {
     candidats: ctx.candidats,
     scrutin: ctx.scrutin,
@@ -1857,6 +1921,15 @@ function importerCandidats(app) {
   } catch (err) {
     throw erreur("Import impossible : le serveur du jeu n'arrive pas à joindre la source des candidats. " + (err && err.message ? err.message : ""));
   }
+  // Dates de déclaration, quand la source les donne.
+  let declarations = {};
+  try {
+    const cand = telechargerJSON(SOURCE_CANDIDATURES).candidatures || {};
+    Object.keys(cand).forEach((id) => {
+      const d = cand[id] && cand[id].declaration && cand[id].declaration.date;
+      if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) declarations[id] = d;
+    });
+  } catch (err) { declarations = {}; }
   const coll = app.findCollectionByNameOrId("candidats");
   const recs = app.findRecordsByFilter("candidats", "id != ''", "nom", 0, 0);
   const candidats = recs.map((r) => ({ id: r.id, nom: r.getString("nom"), rec: r }));
@@ -1874,7 +1947,7 @@ function importerCandidats(app) {
       r.set("statut", statut);
       let bord = BORD_SOURCE[s.bloc] || "";
       if (PARTIS_EXTREME_GAUCHE.test(s.parti || "")) bord = "extreme_gauche";
-      r.set("donnees", { bord: bord });
+      r.set("donnees", statut === "declare" && declarations[s.id] ? { bord: bord, date_declaration: declarations[s.id] } : { bord: bord });
       app.save(r);
       rapport.ajoutes.push(s.nom + (statut === "pressenti" ? " (pressenti)" : ""));
       return;
@@ -1894,6 +1967,13 @@ function importerCandidats(app) {
     if (BORDS.indexOf(d.bord) < 0) {
       const bord = PARTIS_EXTREME_GAUCHE.test(rec.getString("parti")) ? "extreme_gauche" : BORD_SOURCE[s.bloc] || "";
       if (bord) { d.bord = bord; rec.set("donnees", d); change = true; }
+    }
+    const st = rec.getString("statut");
+    if (!d.date_declaration && declarations[s.id] && (st === "declare" || st === "officiel" || st === "non_retenu" || st === "retire")) {
+      d.date_declaration = declarations[s.id];
+      rec.set("donnees", d);
+      change = true;
+      rapport.dates = (rapport.dates || 0) + 1;
     }
     if (change) app.save(rec);
   });
@@ -2138,6 +2218,7 @@ module.exports = {
   trouver, tous, exigerAdmin, stable, recalculerPoints,
   guildeDepuisRecord, candidatDepuisRecord, duelDepuisRecord,
   NOMS_TYPES, LIENS, nombreOuNull, ajusterSomme, cotesPremierTour, cotesSecondTour, moyennesSondages, rapprocher, slug,
+  ETAPE_DES_LIENS, controlesTableau,
   importerCandidats, calculerCotesParrainages, derniereCandidature, coteParrainages,
   renommerDansParis, etatTableau, lireScrutin, ecrireScrutin, donneesCandidat, contexteTableau, optionsReliees, synchroniserParis, cotesAffichees, importerSondages,
   debutJourParis, aujourdhuiParis, lireJour, enLiceA, pressentiA, premierEvenement, pointsProximite,
