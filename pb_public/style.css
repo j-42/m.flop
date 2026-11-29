@@ -1326,12 +1326,13 @@ input[type="color"] { width: 3.5rem; height: 2.75rem; padding: .125rem; border: 
 .tableau-candidats thead tr.groupes th { text-align: center; color: var(--encre); font-size: .875rem; border-bottom: 2px solid var(--encre); }
 .tableau-candidats thead tr.groupes th:empty { border-bottom: 0; }
 .tableau-candidats thead th small { font-weight: 400; color: var(--ardoise); }
-.tableau-candidats tr.statut-retire td, .tableau-candidats tr.statut-non_retenu td { opacity: .65; }
+/* L'opacité porte sur le contenu des cellules, pas sur les cellules : les colonnes collantes restent opaques. */
+.tableau-candidats tr.statut-retire td > *, .tableau-candidats tr.statut-non_retenu td > * { opacity: .65; }
 .tableau-candidats tr.statut-officiel input[data-tab="nom"] { border-color: var(--vert); }
 .tableau-candidats tr.nouveau input[data-tab="nom"] { border-color: var(--or); }
-.tableau-candidats tr.a-supprimer td { opacity: .45; text-decoration: line-through; }
-.tableau-candidats tr.a-supprimer td.actions { opacity: 1; text-decoration: none; }
-.tableau-candidats tr.ligne-erreur td { background: var(--tampon-fond); opacity: 1; }
+.tableau-candidats tr.a-supprimer td > * { opacity: .45; text-decoration: line-through; }
+.tableau-candidats tr.a-supprimer td.actions > * { opacity: 1; text-decoration: none; }
+.tableau-candidats tr.ligne-erreur td { background: var(--tampon-fond); }
 .tableau-candidats tr.ligne-alerte td { background: var(--or-fond); }
 .tableau-candidats td.controle { width: 2rem; text-align: center; }
 .pastille { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; font-weight: 800; font-size: .875rem; cursor: help; }
@@ -1356,3 +1357,42 @@ input[type="color"] { width: 3.5rem; height: 2.75rem; padding: .125rem; border: 
 .ou-admin dd { margin: 0; }
 @media (max-width: 520px) { .ou-admin dl { grid-template-columns: 1fr; } }
 
+/* ---------- Tableau des candidats : cadre défilant ---------- */
+/* Le tableau défile dans un cadre à la hauteur de l'écran : la barre horizontale reste visible
+   sans descendre en bas de la page. En-tête, pied et colonnes Contrôles et Candidat restent collés. */
+.filtres-tableau { flex-wrap: wrap; justify-content: flex-end; }
+.filtres-tableau input[type="search"] { max-width: 14rem; }
+.filtres-tableau select { width: auto; }
+.defile-tableau {
+  overflow: auto;
+  max-height: calc(100vh - 15rem);
+  max-height: calc(100dvh - 15rem);
+  min-height: 18rem;
+  border: 1px solid var(--filet);
+  border-radius: var(--rayon);
+  background: var(--papier);
+  overscroll-behavior: contain;
+}
+.defile-tableau .tableau-candidats { border-collapse: separate; border-spacing: 0; }
+.defile-tableau .tableau-candidats thead th,
+.defile-tableau .tableau-candidats tfoot th,
+.defile-tableau .tableau-candidats td.controle,
+.defile-tableau .tableau-candidats td.nom { background: var(--papier); }
+.defile-tableau .tableau-candidats thead th { position: sticky; z-index: 2; }
+.defile-tableau .tableau-candidats thead tr.groupes th { top: 0; height: 2rem; padding-top: 0; padding-bottom: 0; box-sizing: border-box; }
+.defile-tableau .tableau-candidats thead tr:not(.groupes) th { top: 2rem; box-shadow: inset 0 -1px 0 var(--filet); }
+.defile-tableau .tableau-candidats tfoot th { position: sticky; bottom: 0; z-index: 2; box-shadow: inset 0 1px 0 var(--filet); }
+.defile-tableau .tableau-candidats .controle { position: sticky; left: 0; z-index: 1; width: 2.25rem; min-width: 2.25rem; max-width: 2.25rem; box-sizing: border-box; }
+.defile-tableau .tableau-candidats .nom { position: sticky; left: 2.25rem; z-index: 1; box-shadow: inset -1px 0 0 var(--filet); }
+.defile-tableau .tableau-candidats thead .controle, .defile-tableau .tableau-candidats thead .nom,
+.defile-tableau .tableau-candidats tfoot .controle, .defile-tableau .tableau-candidats tfoot .nom { z-index: 3; }
+.defile-tableau .tableau-candidats tr.ligne-erreur td.controle, .defile-tableau .tableau-candidats tr.ligne-erreur td.nom { background: var(--tampon-fond); }
+.defile-tableau .tableau-candidats tr.ligne-alerte td.controle, .defile-tableau .tableau-candidats tr.ligne-alerte td.nom { background: var(--or-fond); }
+
+/* Remise à zéro des tests */
+.carte-danger { border-color: var(--tampon); }
+@media (max-width: 720px) {
+  /* Sur téléphone, la barre d'enregistrement et la navigation du bas prennent plus de place. */
+  .defile-tableau { max-height: calc(100vh - 27rem); max-height: calc(100dvh - 27rem); min-height: 14rem; }
+  .defile-tableau .tableau-candidats input[data-tab="nom"] { min-width: 8.5rem; }
+}

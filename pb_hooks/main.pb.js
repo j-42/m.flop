@@ -136,6 +136,8 @@ routerAdd("GET", "/api/jeu/etat", (e) => {
     joueurs: joueurs.map((j) => ({ id: j.id, pseudo: j.pseudo, guilde: j.guilde })),
     candidats: candidats,
     paris: paris,
+    // Chaque joueur ne voit que les pubs de sa propre guilde.
+    pubs: lib.pubsDesGuildes($app, moi.guilde),
     serveur: new Date().toISOString(),
   });
 }, $apis.requireAuth("users"));
@@ -165,9 +167,13 @@ routerAdd("POST", "/api/jeu/parier", (e) => {
     prono.set("points", 0);
     prono.set("modifs", 0);
   }
+  const le = new Date().toISOString();
   prono.set("reponse", reponse);
-  prono.set("parie_le", new Date().toISOString());
-  $app.save(prono);
+  prono.set("parie_le", le);
+  $app.runInTransaction((tx) => {
+    tx.save(prono);
+    lib.ajouterHistorique(tx, e.auth.id, p.id, reponse, le);
+  });
   return e.json(200, { ok: true });
 }, $apis.requireAuth("users"));
 
@@ -179,7 +185,12 @@ routerAdd("POST", "/api/jeu/retirer", (e) => {
   if (!rec) throw new NotFoundError("Ce pari n’existe pas.");
   if (lib.etatPari(lib.pariDepuisRecord(rec), Date.now()) !== "ouvert") throw new BadRequestError("Ce pari est clos.");
   const prono = lib.trouver("pronos", "joueur = {:j} && pari = {:p}", { j: e.auth.id, p: rec.id });
-  if (prono) $app.delete(prono);
+  if (prono) {
+    $app.runInTransaction((tx) => {
+      tx.delete(prono);
+      lib.ajouterHistorique(tx, e.auth.id, rec.id, null);
+    });
+  }
   return e.json(200, { ok: true });
 }, $apis.requireAuth("users"));
 
@@ -254,7 +265,9 @@ routerAdd("POST", "/api/jeu/admin/pari", (e) => {
     const existant = b.id ? lib.trouver("paris", "id = {:id}", { id: String(b.id) }) : null;
     const avant = existant ? lib.pariDepuisRecord(existant) : null;
     const nb = existant ? $app.countRecords("pronos", $dbx.exp("pari = {:p}", { p: existant.id })) : 0;
-    const base = { type: b.type, config: b.config, cloture: avant ? avant.cloture : lib.versISO(b.cloture), options: avant ? avant.options : [] };
+    const manuel = !!lib.LIENS[b.config.lien].cotesManuelles;
+    const base = { type: b.type, config: b.config, ouverture: lib.versISO(b.ouverture), cloture: avant ? avant.cloture : lib.versISO(b.cloture),
+      options: manuel ? (b.options || []) : avant ? avant.options : [] };
     const options = lib.optionsReliees(base, lib.contexteTableau($app), nb, Date.now());
     if (options) b.options = options;
   }
@@ -271,9 +284,13 @@ routerAdd("POST", "/api/jeu/admin/pari", (e) => {
   } else {
     rec = new Record($app.findCollectionByNameOrId("paris"));
   }
+  const ancienneCloture = b.id ? lib.dateMs(rec.getString("cloture")) : 0;
   ["titre", "description", "type", "phase", "ouverture", "cloture", "coef", "options", "config", "statut"].forEach((k) => rec.set(k, d[k]));
   $app.runInTransaction((tx) => {
     tx.save(rec);
+    // Clôture avancée dans le passé : les réponses données après la nouvelle clôture ne comptent pas.
+    const nouvelle = lib.dateMs(d.cloture);
+    if (ancienneCloture && nouvelle < ancienneCloture && nouvelle <= Date.now()) lib.rembobiner(tx, rec);
     if (d.statut === "resolu") lib.recalculerPoints(tx, rec);
   });
   // Un pari relié déjà clos est résolu tout de suite si le tableau contient son résultat.
@@ -290,6 +307,9 @@ routerAdd("POST", "/api/jeu/admin/resoudre", (e) => {
   const p = lib.pariDepuisRecord(rec);
   if (p.statut === "brouillon") throw new BadRequestError("Ce pari est encore en brouillon.");
   if (Date.now() < lib.dateMs(p.cloture)) throw new BadRequestError("Ce pari n’est pas encore clos : attends la clôture pour saisir le résultat.");
+  // Un seul endroit par résultat : celui d'un pari relié vient du tableau des candidats.
+  const lienR = lib.LIENS[(p.config || {}).lien];
+  if (lienR && !lienR.resultatManuel) throw new BadRequestError("Ce pari est relié au tableau des candidats : son résultat se règle dans le tableau, pas ici.");
   const resultat = lib.normaliserResultat(p, b.resultat);
   rec.set("resultat", resultat);
   rec.set("statut", "resolu");
@@ -310,6 +330,8 @@ routerAdd("POST", "/api/jeu/admin/annuler-resultat", (e) => {
   if (!rec) throw new NotFoundError("Ce pari n’existe pas.");
   // Sinon un brouillon passerait en « publié » sans le contrôle des probabilités fait à la publication.
   if (rec.getString("statut") !== "resolu") throw new BadRequestError("Ce pari n’a pas de résultat à annuler.");
+  const lienA = lib.LIENS[(lib.lireJSON(rec, "config", {}) || {}).lien];
+  if (lienA && !lienA.resultatManuel) throw new BadRequestError("Ce pari est relié au tableau des candidats : pour retirer son résultat, décoche la case d’avancement correspondante dans le tableau.");
   rec.set("resultat", null);
   rec.set("statut", "publie");
   rec.set("resolu_le", "");
@@ -326,11 +348,14 @@ routerAdd("POST", "/api/jeu/admin/supprimer-pari", (e) => {
   const b = e.requestInfo().body || {};
   const rec = lib.trouver("paris", "id = {:id}", { id: String(b.pari || "") });
   if (!rec) throw new NotFoundError("Ce pari n’existe pas.");
-  if (lib.tous("pronos", "pari = {:p}", "", { p: rec.id }).length > 0) {
-    throw new BadRequestError("Des joueurs ont déjà parié : ce pari ne peut plus être supprimé.");
-  }
-  $app.delete(rec);
-  return e.json(200, { ok: true });
+  // Avec des pronos, il faut le demander explicitement : pronos, duels et historique du pari partent avec lui.
+  const nb = $app.countRecords("pronos", $dbx.exp("pari = {:p}", { p: rec.id }));
+  if (nb > 0 && !b.forcer) throw new BadRequestError("Des joueurs ont parié sur ce pari : confirme la suppression de leurs paris.");
+  $app.runInTransaction((tx) => {
+    lib.effacerPronosDuPari(tx, rec.id);
+    tx.delete(tx.findRecordById("paris", rec.id));
+  });
+  return e.json(200, { ok: true, pronos: nb });
 }, $apis.requireAuth("users"));
 
 routerAdd("POST", "/api/jeu/admin/candidat", (e) => {
@@ -356,6 +381,107 @@ routerAdd("POST", "/api/jeu/admin/candidat", (e) => {
   });
   lib.synchroniserParis($app);
   return e.json(200, { ok: true, id: rec.id });
+}, $apis.requireAuth("users"));
+
+// Clôture anticipée : maintenant, ou à une date passée (un entartage d'hier, par exemple).
+routerAdd("POST", "/api/jeu/admin/clore", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const b = e.requestInfo().body || {};
+  const rec = lib.trouver("paris", "id = {:id}", { id: String(b.pari || "") });
+  if (!rec) throw new NotFoundError("Ce pari n’existe pas.");
+  let n = 0;
+  $app.runInTransaction((tx) => {
+    const r = tx.findRecordById("paris", rec.id);
+    n = lib.clore(tx, r, b.date ? String(b.date) : "");
+  });
+  const bilan = lib.synchroniserParis($app);
+  return e.json(200, { ok: true, rembobines: n, bilan: bilan });
+}, $apis.requireAuth("users"));
+
+// Ce que le tableau des candidats donne comme résultat pour un pari relié, sans rien enregistrer.
+routerAdd("GET", "/api/jeu/admin/apercu-resultat", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const rec = lib.trouver("paris", "id = {:id}", { id: String(e.request.url.query().get("pari") || "") });
+  if (!rec) throw new NotFoundError("Ce pari n’existe pas.");
+  const p = lib.pariDepuisRecord(rec);
+  const lien = lib.LIENS[(p.config || {}).lien];
+  if (!lien) return e.json(200, { relie: false });
+  let resultat = null;
+  try {
+    const brut = lien.resultat(lib.contexteTableau($app), p);
+    resultat = brut ? lib.normaliserResultat(p, brut) : null;
+  } catch (err) {
+    resultat = null;
+  }
+  return e.json(200, { relie: true, manuel: !!lien.resultatManuel, resultat: resultat });
+}, $apis.requireAuth("users"));
+
+// Relance la résolution des paris reliés (sinon faite toutes les 10 minutes).
+routerAdd("POST", "/api/jeu/admin/synchroniser", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  return e.json(200, { ok: true, bilan: lib.synchroniserParis($app) });
+}, $apis.requireAuth("users"));
+
+// ---------- Guildes : nom, couleur et fausses pubs ----------
+routerAdd("GET", "/api/jeu/admin/guildes", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const membres = {};
+  lib.tous("users").forEach((u) => { const g = u.getString("guilde"); membres[g] = (membres[g] || 0) + 1; });
+  const pubs = lib.pubsDesGuildes($app);
+  const guildes = lib.tous("guildes", "", "ordre").map((g) => Object.assign(lib.guildeDepuisRecord(g), {
+    membres: membres[g.id] || 0, pubs: pubs.filter((p) => p.guilde === g.id),
+  }));
+  return e.json(200, { guildes: guildes });
+}, $apis.requireAuth("users"));
+
+routerAdd("POST", "/api/jeu/admin/guilde-maj", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const b = e.requestInfo().body || {};
+  const g = lib.trouver("guildes", "id = {:id}", { id: String(b.id || "") });
+  if (!g) throw new NotFoundError("Cette guilde n’existe pas.");
+  const nom = String(b.nom || "").trim();
+  if (!nom) throw new BadRequestError("Le nom de la guilde est obligatoire.");
+  const couleur = String(b.couleur || "").trim();
+  if (couleur && !/^#[0-9a-fA-F]{6}$/.test(couleur)) throw new BadRequestError("La couleur doit être au format #RRVVBB.");
+  g.set("nom", nom.slice(0, 80));
+  if (couleur) g.set("couleur", couleur);
+  $app.save(g);
+  return e.json(200, { ok: true });
+}, $apis.requireAuth("users"));
+
+// Ajout d'images ou de GIF : formulaire multipart, champ « fichiers ».
+routerAdd("POST", "/api/jeu/admin/guilde-pub", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const id = String(e.request.formValue("id") || "");
+  const g = lib.trouver("guildes", "id = {:id}", { id: id });
+  if (!g) throw new NotFoundError("Cette guilde n’existe pas.");
+  let fichiers = [];
+  try { fichiers = e.findUploadedFiles("fichiers") || []; } catch (err) { fichiers = []; }
+  if (!fichiers.length) throw new BadRequestError("Choisis au moins une image.");
+  g.set("pubs+", fichiers);
+  try {
+    $app.save(g);
+  } catch (err) {
+    throw new BadRequestError("Image refusée : formats acceptés PNG, JPEG, GIF et WebP, 5 Mo au plus par image, 30 images par guilde.");
+  }
+  return e.json(200, { ok: true });
+}, $apis.requireAuth("users"));
+
+routerAdd("POST", "/api/jeu/admin/guilde-pub-supprimer", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const b = e.requestInfo().body || {};
+  const g = lib.trouver("guildes", "id = {:id}", { id: String(b.id || "") });
+  if (!g) throw new NotFoundError("Cette guilde n’existe pas.");
+  g.set("pubs-", [String(b.fichier || "")]);
+  $app.save(g);
+  return e.json(200, { ok: true });
 }, $apis.requireAuth("users"));
 
 routerAdd("GET", "/api/jeu/admin/invitations", (e) => {
@@ -441,14 +567,35 @@ routerAdd("POST", "/api/jeu/admin/tableau", (e) => {
     return n;
   };
   const supprimes = (b.supprimes || []).map(String).filter(Boolean);
+  const avantStatut = {};
+  lib.tous("candidats").forEach((r) => { avantStatut[r.id] = r.getString("statut"); });
+  const aujourdhui = lib.aujourdhuiParis();
   const lignes = (b.candidats || []).filter((c) => supprimes.indexOf(String(c.id || "")) < 0).map((c) => {
     const nom = String(c.nom || "").trim();
     if (!nom) throw new BadRequestError("Chaque candidat doit avoir un nom.");
+    let statut = lib.STATUTS_CANDIDAT.indexOf(c.statut) >= 0 ? c.statut : "declare";
+    let declaration = lib.lireJour(c.date_declaration, "La date de déclaration de « " + nom + " »");
+    let retrait = lib.lireJour(c.date_retrait, "La date de retrait de « " + nom + " »");
+    if (declaration && debutApres(declaration)) throw new BadRequestError("La date de déclaration de « " + nom + " » est dans le futur.");
+    if (retrait && debutApres(retrait)) throw new BadRequestError("La date de retrait de « " + nom + " » est dans le futur.");
+    if (declaration && retrait && retrait < declaration) throw new BadRequestError("« " + nom + " » ne peut pas se retirer avant de s'être déclaré.");
+    // Une date de retrait fait passer en « Retiré » ; « Retiré » sans date prend la date du jour.
+    if (retrait) statut = "retire";
+    else if (statut === "retire" && avantStatut[c.id] !== "retire") retrait = aujourdhui;
+    // Un pressenti qui devient candidat sans date de déclaration est déclaré aujourd'hui.
+    if (statut === "pressenti" && declaration) statut = "declare";
+    if (!declaration && avantStatut[c.id] === "pressenti" && (statut === "declare" || statut === "officiel")) declaration = aujourdhui;
+    const nbParrainages = lib.nombreOuNull(c.parrainages);
+    if (c.parrainages !== "" && c.parrainages !== null && c.parrainages !== undefined &&
+        (nbParrainages === null || nbParrainages < 0 || nbParrainages > 5000 || Math.round(nbParrainages) !== nbParrainages)) {
+      throw new BadRequestError("Les parrainages de « " + nom + " » : un nombre entier entre 0 et 5 000.");
+    }
+    const rallie = retrait && c.rallie_a && String(c.rallie_a) !== String(c.id || "") ? String(c.rallie_a) : null;
     return {
       id: String(c.id || ""),
       nom: nom.slice(0, 80),
       parti: String(c.parti || "").trim().slice(0, 120),
-      statut: lib.STATUTS_CANDIDAT.indexOf(c.statut) >= 0 ? c.statut : "declare",
+      statut: statut,
       donnees: {
         cote_parrainages: lire(c.cote_parrainages, 1, 99, "La cote des 500 signatures", nom),
         intention_t1: lire(c.intention_t1, 0, 100, "L'intention de vote au 1er tour", nom),
@@ -456,8 +603,19 @@ routerAdd("POST", "/api/jeu/admin/tableau", (e) => {
         score_t1: lire(c.score_t1, 0, 100, "Le score au 1er tour", nom),
         score_t2: lire(c.score_t2, 0, 100, "Le score au 2nd tour", nom),
         bord: lib.BORDS.indexOf(c.bord) >= 0 ? c.bord : "",
+        date_declaration: declaration,
+        date_retrait: retrait,
+        rallie_a: rallie,
+        parrainages: nbParrainages,
       },
     };
+  });
+  function debutApres(jour) { return lib.debutJourParis(jour) > Date.now(); }
+  // Un ralliement vise un candidat du tableau.
+  const idsTableau = {};
+  lignes.forEach((l) => { if (l.id) idsTableau[l.id] = true; });
+  lignes.forEach((l) => {
+    if (l.donnees.rallie_a && !idsTableau[l.donnees.rallie_a]) throw new BadRequestError("« " + l.nom + " » se rallie à un candidat qui n'est plus dans le tableau.");
   });
   const sb = b.scrutin || {};
   const s = lib.lireScrutin($app);
@@ -471,6 +629,12 @@ routerAdd("POST", "/api/jeu/admin/tableau", (e) => {
       blanc: lire(src.blanc, 0, 100, "Le vote blanc", t === "t1" ? "1er tour" : "2nd tour"),
     };
   });
+  // Contrôles de cohérence : rien n'est enregistré tant qu'il reste une erreur.
+  const erreurs = lib.controlesTableau(lignes, s);
+  if (erreurs.length) return e.json(200, { ok: false, erreurs: erreurs });
+  // Un retrait ou une déclaration qui clôt un pari ouvert doit être confirmé par l'admin.
+  const impacts = lib.impactsTableau($app, lignes);
+  if (impacts.length && !b.confirmer) return e.json(200, { ok: false, aConfirmer: impacts });
   // Un candidat ne peut être supprimé que s'il ne figure dans aucun pari où des joueurs ont parié.
   // Sinon, le passer en « Retiré ».
   const parisAvecPronos = lib.tous("paris").filter((pr) => $app.countRecords("pronos", $dbx.exp("pari = {:p}", { p: pr.id })) > 0);
@@ -479,7 +643,7 @@ routerAdd("POST", "/api/jeu/admin/tableau", (e) => {
     if (!rec) return;
     parisAvecPronos.forEach((pr) => {
       if ((lib.lireJSON(pr, "options", []) || []).some((o) => o.id === id)) {
-        throw new BadRequestError("« " + rec.getString("nom") + " » figure dans le pari « " + pr.getString("titre") + " », où des joueurs ont déjà parié : il ne peut pas être supprimé. Passe-le en « Retiré ».");
+        throw new BadRequestError("« " + rec.getString("nom") + " » figure dans le pari « " + pr.getString("titre") + " », où des joueurs ont déjà parié. Pour le supprimer quand même : ouvre ce pari (onglet Paris, Modifier) et clique sur « Effacer les paris des joueurs », ou supprime le pari ; ou utilise la remise à zéro des tests de l’onglet Paris. Sinon, passe-le en « Retiré ».");
       }
     });
   });
@@ -497,6 +661,7 @@ routerAdd("POST", "/api/jeu/admin/tableau", (e) => {
           tx.save(pr);
         }
       });
+      lib.ajouterIgnore(tx, rec.getString("nom"));
       tx.delete(rec);
     });
     lignes.forEach((l) => {
@@ -515,9 +680,19 @@ routerAdd("POST", "/api/jeu/admin/tableau", (e) => {
       if (l.id && ancienNom !== l.nom) lib.renommerDansParis(tx, rec.id, l.nom);
     });
     lib.ecrireScrutin(tx, s);
+    // Clôtures provoquées par un retrait ou une déclaration, confirmées par l'admin.
+    impacts.forEach((i) => {
+      let pr = null;
+      try { pr = tx.findRecordById("paris", i.pari); } catch (err) { pr = null; }
+      if (!pr) return;
+      pr.set("cloture", i.cloture);
+      tx.save(pr);
+      lib.rembobiner(tx, pr);
+    });
   });
   const bilan = lib.synchroniserParis($app);
-  return e.json(200, Object.assign({ ok: true, bilan: bilan }, lib.etatTableau($app)));
+  bilan.clos = impacts.length;
+  return e.json(200, Object.assign({ ok: true, bilan: bilan, clotures: impacts }, lib.etatTableau($app)));
 }, $apis.requireAuth("users"));
 
 routerAdd("POST", "/api/jeu/admin/import-sondages", (e) => {
@@ -598,3 +773,67 @@ routerAdd("GET", "/api/jeu/sons", (e) => {
   if (fichierValider) valider.unshift(fichierValider);
   return e.json(200, { bords: bords, valider: valider, musique: premier(["sons/musique.mp3", "sons/musique.ogg", "sons/musique.m4a", "musique.mp3"]) });
 });
+
+// ---------- Remise à zéro, pour les tests ----------
+
+// Efface les paris des joueurs sur un pari (pronos, duels, historique) et son résultat : le pari redevient vierge,
+// en brouillon. Ses cotes ne sont plus figées.
+routerAdd("POST", "/api/jeu/admin/effacer-pronos", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const b = e.requestInfo().body || {};
+  const rec = lib.trouver("paris", "id = {:id}", { id: String(b.pari || "") });
+  if (!rec) throw new NotFoundError("Ce pari n’existe pas.");
+  let n = 0;
+  $app.runInTransaction((tx) => {
+    n = lib.effacerPronosDuPari(tx, rec.id);
+    const r = tx.findRecordById("paris", rec.id);
+    r.set("resultat", null);
+    r.set("resolu_le", "");
+    r.set("statut", "brouillon");
+    tx.save(r);
+  });
+  lib.synchroniserParis($app);
+  return e.json(200, { ok: true, pronos: n });
+}, $apis.requireAuth("users"));
+
+// Remise à zéro générale : tous les paris des joueurs, duels et historiques, et tous les résultats.
+// Les trois cases d'avancement du tableau sont décochées. Les paris, les candidats et leurs chiffres,
+// les joueurs, les guildes et les autres réglages sont conservés.
+// Les paris qui avaient un résultat repassent en « Publié », sans résultat.
+routerAdd("POST", "/api/jeu/admin/remise-a-zero", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const b = e.requestInfo().body || {};
+  if (String(b.confirmation || "").trim().toUpperCase() !== "EFFACER") throw new BadRequestError("Pour confirmer, tape EFFACER.");
+  const bilan = { pronos: 0, duels: 0, resultats: 0, cases: 0 };
+  $app.runInTransaction((tx) => {
+    // Les résultats des paris reliés viennent des trois cases du tableau : elles sont décochées,
+    // sinon ces paris seraient aussitôt résolus de nouveau. Les chiffres saisis dans le tableau sont gardés.
+    const sc = lib.lireScrutin(tx);
+    ["liste_officielle", "resultats_t1", "resultats_t2"].forEach((k) => { if (sc[k]) { sc[k] = false; bilan.cases++; } });
+    if (bilan.cases) lib.ecrireScrutin(tx, sc);
+    bilan.pronos = tx.countRecords("pronos");
+    bilan.duels = tx.countRecords("duels");
+    ["pronos", "duels", "historique"].forEach((c) => {
+      tx.findRecordsByFilter(c, "id != ''", "", 0, 0).forEach((r) => tx.delete(r));
+    });
+    tx.findRecordsByFilter("paris", "statut = 'resolu'", "", 0, 0).forEach((r) => {
+      r.set("resultat", null);
+      r.set("resolu_le", "");
+      r.set("statut", "publie");
+      tx.save(r);
+      bilan.resultats++;
+    });
+  });
+  lib.synchroniserParis($app);
+  return e.json(200, Object.assign({ ok: true }, bilan));
+}, $apis.requireAuth("users"));
+
+// Les candidats supprimés ne sont plus rajoutés par l'import : cette route vide la liste.
+routerAdd("POST", "/api/jeu/admin/import-ignores-vider", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  lib.ecrireIgnores($app, []);
+  return e.json(200, Object.assign({ ok: true }, lib.etatTableau($app)));
+}, $apis.requireAuth("users"));

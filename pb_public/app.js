@@ -20,7 +20,7 @@
     saisie: {}, filtres: {},
     edition: null, resolution: {},
     ecart: 0, derniereRoute: "",
-    jetonRoute: 0, tableau: null, tableauFrais: false, rapportCandidats: null, rapportCotes: null, rapportImport: null, filtreTableau: "", calendrier: null,
+    jetonRoute: 0, tableau: null, tableauFrais: false, rapportCandidats: null, rapportCotes: null, rapportImport: null, filtreTableau: "", filtreStatut: "", calendrier: null,
   };
 
   const PHASES = { campagne: "Campagne", parrainages: "Parrainages", premier_tour: "1er tour", second_tour: "2nd tour" };
@@ -1635,8 +1635,7 @@
     else corps = adminParis(e);
     if (jeton !== S.jetonRoute) return;
     rendre(html + corps);
-    const filtreTab = app.querySelector('[data-input="tab-filtre"]');
-    if (filtreTab && filtreTab.value) SAISIES["tab-filtre"](filtreTab);
+    if (onglet === "candidats") filtrerTableau();
     majControlesTableau();
   }
 
@@ -1658,6 +1657,10 @@
         (p.etat === "ouvert" ? '<button type="button" class="bouton bouton-petit bouton-clair" data-action="clore-pari" data-pari="' + esc(p.id) + '">Clore</button> ' : "") +
         (p.etat === "clos" || p.etat === "resolu" ? '<a class="bouton bouton-petit' + (p.etat === "clos" && !resultatDuTableau(p) ? " bouton-rouge" : " bouton-clair") + '" href="#/admin/resultat/' + esc(p.id) + '">' + (resultatDuTableau(p) ? "Voir le résultat" : "Résultat") + "</a>" : "") + "</td></tr>"
       ).join("") + "</tbody></table></div>";
+    html += '<div class="carte carte-danger" style="margin-top:2rem"><h3 style="margin-top:0">Remise à zéro des tests</h3>' +
+      '<p class="petit">Efface tous les paris des joueurs, tous les duels, tous les points et tous les résultats. Les paris repassent en attente de résultat ; leurs cotes redeviennent modifiables. Les trois cases d’avancement du tableau des candidats sont décochées, sinon les paris reliés seraient aussitôt résolus de nouveau. ' +
+      "Sont gardés : les paris eux-mêmes, les candidats et les chiffres du tableau, les joueurs, les guildes et les invitations. À faire avant d’ouvrir le jeu pour de vrai. Pour un seul pari : sa page Modifier, « Effacer les paris des joueurs ».</p>" +
+      '<button type="button" class="bouton bouton-rouge" data-action="remise-a-zero">Tout remettre à zéro…</button></div>';
     return html;
   }
 
@@ -1749,8 +1752,12 @@
         '<div class="grille-2">' + champDate("cloture_anticipee", "Clore à", ed.cloture_anticipee, "Maintenant, ou une date passée.") +
         '<div class="champ"><span>&nbsp;</span><button type="button" class="bouton bouton-clair" data-action="clore-anticipee">Clore le pari</button></div></div></fieldset>';
     }
+    if (ed.id && ed.nbParieurs) {
+      html += '<fieldset><legend>Paris des joueurs</legend><p class="petit discret">' + pluriel(ed.nbParieurs, "joueur a", "joueurs ont") + " parié sur ce pari. Pour repartir de zéro après des tests : leurs paris, leurs duels et leurs points sur ce pari sont effacés, le résultat aussi, et le pari repasse en brouillon. Le type, le barème et les cotes redeviennent modifiables. Le pari lui-même est gardé.</p>" +
+        '<button type="button" class="bouton bouton-clair" data-action="effacer-pronos">Effacer les paris des joueurs</button></fieldset>';
+    }
     html += '<div class="action-pari">' +
-      (ed.id && !ed.nbParieurs ? '<button type="button" class="bouton-lien" data-action="supprimer-pari">Supprimer ce pari</button>' : "<span></span>") +
+      (ed.id ? '<button type="button" class="bouton-lien" data-action="supprimer-pari">Supprimer ce pari</button>' : "<span></span>") +
       '<button type="button" class="bouton bouton-rouge" data-action="enregistrer-pari">Enregistrer</button></div>';
     rendre(html);
   }
@@ -1950,10 +1957,10 @@
   // Pour chaque pari relié : d'où viennent ses réponses, ses cotes et son résultat. Un seul endroit par donnée.
   const COL = {
     statut: "colonne « Statut »", declare: "colonne « Déclaré le »", retire: "colonne « Retiré le »", rallie: "colonne « Rallié à »",
-    nbParr: "colonne « Parrainages : nombre »", coteParr: "colonne « Parrainages : cote 500 sig. % »",
-    sondT1: "colonne « 1er tour : sondage % »", resT1: "colonne « 1er tour : résultat % »",
-    sondT2: "colonne « 2nd tour : sondage % »", resT2: "colonne « 2nd tour : résultat % »",
-    caseListe: "case « La liste officielle est publiée »", caseT1: "case « Résultats du 1er tour définitifs »", caseT2: "case « Résultats du 2nd tour définitifs »",
+    nbParr: "colonne Parrainages « Nombre »", coteParr: "colonne Parrainages « Cote 500 sig. % »",
+    sondT1: "colonne 1er tour « Sondage % »", resT1: "colonne 1er tour « Résultat % »",
+    sondT2: "colonne 2nd tour « Sondage % »", resT2: "colonne 2nd tour « Résultat % »",
+    caseListe: "case « La liste officielle est publiée »", caseT1: "case « Les résultats du 1er tour sont définitifs »", caseT2: "case « Les résultats du 2nd tour sont définitifs »",
   };
   const ICI = "la page Modifier de ce pari (onglet Paris)";
   // Doit rester égal à ETAPE_DES_LIENS dans pb_hooks/jeu_lib.js.
@@ -1963,36 +1970,49 @@
     abstention_t1: "resultats_t1", participation_t1: "resultats_t1", blanc_t1: "resultats_t1", vote_t1: "resultats_t1",
     elu: "resultats_t2", score_vainqueur_t2: "resultats_t2", scores_t2: "resultats_t2", abstention_t2: "resultats_t2", blanc_t2: "resultats_t2", vote_t2: "resultats_t2",
   };
+  // Pour chaque pari relié : d'où viennent ses réponses et ses cotes, et comment son résultat est calculé.
+  // Tout ce qui est écrit « tableau » se règle dans l'onglet Candidats.
   function ouAdministre(lien) {
-    const T = "Tableau des candidats : ";
-    const candT1 = T + "candidats « Officiel » (avant la liste officielle : les « Déclaré »)";
-    const finalistes = T + "les deux meilleurs de la " + COL.resT1;
+    const quand = (c) => " Calculé seulement quand la " + c + " est cochée dans le tableau, et une fois le pari clos.";
+    const QL = quand(COL.caseListe), Q1 = quand(COL.caseT1), Q2 = quand(COL.caseT2);
+    const bareme = "Pas de cote : le barème se règle dans " + ICI + ".";
+    const fixes = "Pas de cote : les points fixes se règlent dans " + ICI + ".";
+    const nombre = "Chaque joueur donne un nombre.";
+    const candT1 = "Les candidats du tableau au statut « Officiel ». Tant qu’il n’y en a aucun : les « Déclaré ».";
+    const finalistes = "Les deux candidats qui ont les meilleurs résultats du 1er tour (" + COL.resT1 + " du tableau).";
+    const enLice = "Les candidats du tableau encore en lice à l’ouverture du pari : déclarés ou officiels, et pas retirés.";
+    const cotesT1 = "Calculées par le jeu depuis la " + COL.sondT1 + " du tableau.";
+    const parmi = " Seuls comptent les candidats qui sont des réponses du pari.";
     const map = {
-      parrainages: { reponses: T + "candidats « Déclaré », « Officiel » et « Non retenu »", cotes: T + COL.coteParr, resultat: T + "statut « Officiel » + " + COL.caseListe },
-      nb_officiels: { reponses: "Un nombre, donné par chaque joueur", cotes: "Aucune : barème réglé dans " + ICI, resultat: T + "nombre de candidats « Officiel » + " + COL.caseListe },
-      parrainages_nb: { reponses: T + "candidats en lice à l’ouverture du pari", cotes: "Aucune : barème réglé dans " + ICI, resultat: T + COL.nbParr + " + " + COL.caseListe },
-      boulet_parrainages: { reponses: T + "candidats en lice à l’ouverture du pari", cotes: ICI, resultat: T + COL.nbParr + ", " + COL.retire + " + " + COL.caseListe },
-      en_tete_t1: { reponses: candT1, cotes: "Calculées depuis la " + COL.sondT1, resultat: T + COL.resT1 + " + " + COL.caseT1 },
-      podium_t1: { reponses: candT1, cotes: "Calculées depuis la " + COL.sondT1, resultat: T + COL.resT1 + " + " + COL.caseT1 },
-      flop_t1: { reponses: candT1, cotes: "Calculées depuis la " + COL.sondT1, resultat: T + COL.resT1 + " + " + COL.caseT1 },
-      boulet_t1: { reponses: candT1, cotes: "Calculées depuis la " + COL.sondT1, resultat: T + COL.resT1 + " + " + COL.caseT1 },
-      scores_t1: { reponses: candT1, cotes: "Aucune : barème réglé dans " + ICI, resultat: T + COL.resT1 + " + " + COL.caseT1 },
-      abstention_t1: { reponses: "Un nombre, donné par chaque joueur", cotes: "Aucune : barème réglé dans " + ICI, resultat: T + "« Hors candidats », ligne Abstention, 1er tour + " + COL.caseT1 },
-      participation_t1: { reponses: "Un nombre, donné par chaque joueur", cotes: "Aucune : barème réglé dans " + ICI, resultat: T + "« Hors candidats », ligne Abstention, 1er tour (100 − abstention) + " + COL.caseT1 },
-      blanc_t1: { reponses: "Un nombre, donné par chaque joueur", cotes: "Aucune : barème réglé dans " + ICI, resultat: T + "« Hors candidats », ligne Vote blanc, 1er tour + " + COL.caseT1 },
-      vote_t1: { reponses: T + "tous les noms, plus Vote blanc et Abstention", cotes: "Aucune : sans points", resultat: T + COL.resT1 + ", vote blanc et abstention du 1er tour + " + COL.caseT1 + " (affichage seulement)" },
-      elu: { reponses: finalistes, cotes: "Calculées depuis la " + COL.sondT2, resultat: T + COL.resT2 + " + " + COL.caseT2 },
-      score_vainqueur_t2: { reponses: "Un nombre, donné par chaque joueur", cotes: "Aucune : barème réglé dans " + ICI, resultat: T + COL.resT2 + " + " + COL.caseT2 },
-      scores_t2: { reponses: finalistes, cotes: "Aucune : barème réglé dans " + ICI, resultat: T + COL.resT2 + " + " + COL.caseT2 },
-      abstention_t2: { reponses: "Un nombre, donné par chaque joueur", cotes: "Aucune : barème réglé dans " + ICI, resultat: T + "« Hors candidats », ligne Abstention, 2nd tour + " + COL.caseT2 },
-      blanc_t2: { reponses: "Un nombre, donné par chaque joueur", cotes: "Aucune : barème réglé dans " + ICI, resultat: T + "« Hors candidats », ligne Vote blanc, 2nd tour + " + COL.caseT2 },
-      vote_t2: { reponses: T + "les finalistes, puis tous les noms", cotes: "Aucune : sans points", resultat: T + COL.resT2 + ", vote blanc et abstention du 2nd tour + " + COL.caseT2 + " (affichage seulement)" },
-      desistement: { reponses: T + "candidats en lice à l’ouverture du pari, et « Personne »", cotes: "Aucune : points fixes réglés dans " + ICI, resultat: T + COL.retire + " (le pari se clôt au premier retrait)" },
-      candidature: { reponses: T + "pressentis, et « Personne »", cotes: "Aucune : points fixes réglés dans " + ICI, resultat: T + "passage en « Déclaré », " + COL.declare + " (le pari se clôt à la première déclaration)" },
-      ralliements: { reponses: T + "candidats en lice à l’ouverture du pari", cotes: "Aucune : barème réglé dans " + ICI, resultat: T + COL.retire + " et " + COL.rallie + ", à la clôture du pari" },
-      entartage: { reponses: T + "tous les noms", cotes: "Aucune : points fixes réglés dans " + ICI, resultat: "Page Résultat de ce pari, à la main" },
+      parrainages: {
+        reponses: "Les candidats du tableau au statut « Déclaré », « Officiel » ou « Non retenu ».",
+        cotes: "La " + COL.coteParr + " du tableau, une cote par candidat.",
+        resultat: "Oui pour chaque candidat au statut « Officiel », non pour tous les autres. Le tableau n’accepte le statut « Officiel » qu’avec 500 parrainages ou plus dans la " + COL.nbParr + ". Une fois la liste cochée, il ne reste plus de « Déclaré » : chacun est passé en « Officiel », « Non retenu » ou « Retiré »." + QL,
+      },
+      nb_officiels: { reponses: nombre, cotes: bareme, resultat: "Le nombre de candidats au statut « Officiel » dans le tableau." + QL },
+      parrainages_nb: { reponses: enLice, cotes: bareme, resultat: "Pour chaque candidat, la " + COL.nbParr + " du tableau ; vide = 0." + QL },
+      boulet_parrainages: { reponses: enLice, cotes: "Saisies à la main dans " + ICI + ".", resultat: "Le candidat qui a le moins de parrainages (" + COL.nbParr + ", vide = 0), sans compter ceux retirés avant la clôture du pari (" + COL.retire + "). Ex æquo possibles." + QL },
+      en_tete_t1: { reponses: candT1, cotes: cotesT1, resultat: "Le candidat qui a le plus haut chiffre dans la " + COL.resT1 + "." + parmi + Q1 },
+      podium_t1: { reponses: candT1, cotes: cotesT1, resultat: "Les trois plus hauts chiffres de la " + COL.resT1 + ", dans l’ordre." + parmi + Q1 },
+      flop_t1: { reponses: candT1, cotes: cotesT1, resultat: "Les trois plus bas chiffres de la " + COL.resT1 + ", du plus bas au moins bas." + parmi + Q1 },
+      boulet_t1: { reponses: candT1, cotes: cotesT1, resultat: "Le candidat qui a le plus bas chiffre dans la " + COL.resT1 + "." + parmi + Q1 },
+      scores_t1: { reponses: candT1, cotes: bareme, resultat: "Le chiffre de chaque candidat dans la " + COL.resT1 + "." + Q1 },
+      abstention_t1: { reponses: nombre, cotes: bareme, resultat: "Le chiffre « Abstention », colonne 1er tour, du tableau « Hors candidats »." + Q1 },
+      participation_t1: { reponses: nombre, cotes: bareme, resultat: "100 moins le chiffre « Abstention », colonne 1er tour, du tableau « Hors candidats »." + Q1 },
+      blanc_t1: { reponses: nombre, cotes: bareme, resultat: "Le chiffre « Vote blanc », colonne 1er tour, du tableau « Hors candidats »." + Q1 },
+      vote_t1: { reponses: "Tous les candidats du tableau, plus Vote blanc et Abstention.", cotes: "Pas de cote : ce pari ne rapporte pas de points.", resultat: "Affichage seulement : la " + COL.resT1 + ", le vote blanc et l’abstention du 1er tour." + Q1 },
+      elu: { reponses: finalistes, cotes: "Calculées par le jeu depuis la " + COL.sondT2 + " du tableau.", resultat: "Le finaliste qui a le plus haut chiffre dans la " + COL.resT2 + "." + Q2 },
+      score_vainqueur_t2: { reponses: nombre, cotes: bareme, resultat: "Le plus haut chiffre de la " + COL.resT2 + " entre les deux finalistes." + Q2 },
+      scores_t2: { reponses: finalistes, cotes: bareme, resultat: "Le chiffre de chaque finaliste dans la " + COL.resT2 + "." + Q2 },
+      abstention_t2: { reponses: nombre, cotes: bareme, resultat: "Le chiffre « Abstention », colonne 2nd tour, du tableau « Hors candidats »." + Q2 },
+      blanc_t2: { reponses: nombre, cotes: bareme, resultat: "Le chiffre « Vote blanc », colonne 2nd tour, du tableau « Hors candidats »." + Q2 },
+      vote_t2: { reponses: "Les deux finalistes, puis tous les autres candidats du tableau, plus Vote blanc et Abstention.", cotes: "Pas de cote : ce pari ne rapporte pas de points.", resultat: "Affichage seulement : la " + COL.resT2 + ", le vote blanc et l’abstention du 2nd tour." + Q2 },
+      desistement: { reponses: enLice + " Plus « Personne ».", cotes: fixes, resultat: "Le premier candidat qui reçoit une date dans la " + COL.retire + " du tableau, entre l’ouverture et la clôture du pari. Le pari se clôt tout seul à ce moment. Sans retrait à la clôture : « Personne »." },
+      candidature: { reponses: "Les candidats du tableau au statut « Pressenti », plus « Personne ».", cotes: fixes, resultat: "Le premier pressenti qui passe en « Déclaré » (" + COL.declare + " du tableau), entre l’ouverture et la clôture du pari. Le pari se clôt tout seul à ce moment. Sans déclaration à la clôture : « Personne »." },
+      ralliements: { reponses: enLice, cotes: bareme, resultat: "À la clôture du pari, pour chaque candidat : « reste » s’il n’a pas de date dans la " + COL.retire + " avant la clôture ; sinon « se rallie » à la personne indiquée dans la " + COL.rallie + ", ou « se retire » si elle est vide." },
+      entartage: { reponses: "Tous les candidats du tableau. Les joueurs peuvent en ajouter.", cotes: fixes, resultat: "Saisi à la main dans la page Résultat de ce pari." },
     };
-    return map[lien] || { reponses: ICI, cotes: ICI, resultat: "Page Résultat de ce pari, à la main" };
+    return map[lien] || { reponses: "Saisies dans " + ICI + ".", cotes: "Saisies dans " + ICI + ".", resultat: "Saisi à la main dans la page Résultat de ce pari." };
   }
   // Un pari dont le résultat vient du tableau (tous les reliés sauf l'entartage).
   function resultatDuTableau(p) {
@@ -2001,10 +2021,10 @@
   }
   function blocOuAdministre(lien) {
     const o = ouAdministre(lien);
-    return '<div class="ou-admin"><h3>Où est administré quoi</h3><dl>' +
-      "<dt>Réponses possibles</dt><dd>" + esc(o.reponses) + "</dd>" +
-      "<dt>Cotes</dt><dd>" + esc(o.cotes) + "</dd>" +
-      "<dt>Résultat</dt><dd>" + esc(o.resultat) + "</dd></dl>" +
+    return '<div class="ou-admin"><h3>Où se règle ce pari</h3><dl>' +
+      "<dt>D’où viennent les réponses</dt><dd>" + esc(o.reponses) + "</dd>" +
+      "<dt>D’où viennent les cotes</dt><dd>" + esc(o.cotes) + "</dd>" +
+      "<dt>Comment est calculé le résultat</dt><dd>" + esc(o.resultat) + "</dd></dl>" +
       (lien && LIENS[lien] ? '<p class="petit"><a href="#/admin/candidats">Ouvrir le tableau des candidats</a></p>' : "") + "</div>";
   }
   function resultatCourt(p) {
@@ -2173,7 +2193,7 @@
       autres.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === c.rallie_a ? " selected" : "") + ">" + esc(x.nom) + "</option>").join("") + "</select>";
     return '<tr data-ligne-cand="' + esc(c.id || "") + '" data-nom-cand="' + esc(c.nom || "") + '" class="statut-' + esc(c.statut) + (nouveau ? " nouveau" : "") + '">' +
       '<td class="controle"></td>' +
-      '<td><input type="text" value="' + esc(c.nom || "") + '" data-tab="nom" maxlength="80" aria-label="Nom" placeholder="Nom du candidat"></td>' +
+      '<td class="nom"><input type="text" value="' + esc(c.nom || "") + '" data-tab="nom" maxlength="80" aria-label="Nom" placeholder="Nom du candidat"></td>' +
       '<td><input type="text" value="' + esc(c.parti || "") + '" data-tab="parti" maxlength="120" aria-label="Parti' + esc(c.nom ? " de " + c.nom : "") + '"></td>' +
       "<td>" + statut + "</td><td>" + bord + "</td>" +
       date("date_declaration", "Date de déclaration") + date("date_retrait", "Date de retrait") + "<td>" + rallie + "</td>" +
@@ -2221,7 +2241,11 @@
     // Candidats
     const finalistes = (cotes.finalistes || []).map((id) => (parIdC[id] || {}).nom).filter(Boolean);
     html += '<div class="ligne entre" style="margin:1.5rem 0 .75rem"><h2 style="margin:0">Candidats</h2>' +
-      '<div class="ligne"><input type="search" placeholder="Chercher un nom" aria-label="Chercher un candidat" data-input="tab-filtre" value="' + esc(S.filtreTableau || "") + '" style="max-width:16rem">' +
+      '<div class="ligne filtres-tableau"><input type="search" placeholder="Chercher un nom" aria-label="Chercher un candidat" data-input="tab-filtre" value="' + esc(S.filtreTableau || "") + '">' +
+      '<select data-input="tab-statut" aria-label="Filtrer par statut"><option value="">Tous les statuts</option>' +
+      [["officiel", "Officiel"], ["declare", "Déclaré"], ["pressenti", "Pressenti"], ["non_retenu", "Non retenu"], ["retire", "Retiré"]].map((o) => '<option value="' + o[0] + '"' + (S.filtreStatut === o[0] ? " selected" : "") + ">" + o[1] + "</option>").join("") + "</select>" +
+      '<span id="compte-candidats" class="petit discret"></span>' +
+      '<button type="button" class="bouton bouton-petit bouton-clair" data-action="supprimer-affiches" title="Marque pour suppression tous les candidats que le filtre affiche">Supprimer les candidats affichés</button>' +
       '<button type="button" class="bouton bouton-petit bouton-clair" data-action="ajouter-ligne">Ajouter un candidat</button></div></div>' +
       '<p class="petit discret">' + (finalistes.length === 2
         ? "Qualifiés pour le 2nd tour, d’après les scores du 1er tour : " + esc(finalistes[0]) + " et " + esc(finalistes[1]) + "."
@@ -2230,14 +2254,15 @@
       '<p class="petit discret">Dates au format jj/mm/aaaa. Une date de retrait passe le candidat en « Retiré » ; « Retiré » sans date prend la date du jour. Un pressenti passé en « Déclaré » sans date est déclaré du jour. ' +
       "Si un retrait ou une déclaration clôt un pari ouvert (prochain désistement, prochaine candidature), une confirmation t’est demandée avant d’enregistrer. Les parrainages servent aux paris des signatures, une fois la liste officielle cochée.</p>" +
       '<div id="erreurs-tableau"></div><div id="alertes-tableau"></div>' +
-      '<div class="defile"><table class="admin-table tableau-candidats"><thead>' +
-      '<tr class="groupes"><th colspan="8"></th><th colspan="2">Parrainages</th><th colspan="2">1er tour</th><th colspan="2">2nd tour</th><th></th></tr>' +
-      '<tr><th title="Contrôles"><span class="visuellement-cache">Contrôles</span></th><th>Candidat</th><th>Parti</th><th>Statut</th><th>Bord</th><th>Déclaré le</th><th>Retiré le</th><th>Rallié à</th>' +
+      '<p class="petit discret">Le tableau défile dans son cadre : l’en-tête et le nom du candidat restent visibles. Pour faire défiler de côté : la barre sous le tableau, Maj + molette, ou le pavé tactile.</p>' +
+      '<div class="defile defile-tableau"><table class="admin-table tableau-candidats"><thead>' +
+      '<tr class="groupes"><th class="controle"></th><th class="nom"></th><th colspan="6"></th><th colspan="2">Parrainages</th><th colspan="2">1er tour</th><th colspan="2">2nd tour</th><th></th></tr>' +
+      '<tr><th class="controle" title="Contrôles"><span class="visuellement-cache">Contrôles</span></th><th class="nom">Candidat</th><th>Parti</th><th>Statut</th><th>Bord</th><th>Déclaré le</th><th>Retiré le</th><th>Rallié à</th>' +
       '<th class="num" title="Nombre de parrainages validés par le Conseil constitutionnel">Nombre</th><th class="num" title="Cote du pari oui ou non des 500 signatures, de 1 à 99 %">Cote 500 sig. %</th>' +
       '<th class="num" title="Moyenne des sondages : sert à calculer les cotes du 1er tour">Sondage % <small>(cotes)</small></th><th class="num" title="Résultat officiel, en % des exprimés">Résultat %</th>' +
       '<th class="num" title="Moyenne des sondages : sert à calculer la cote de l’élu">Sondage % <small>(cotes)</small></th><th class="num" title="Résultat officiel, en % des exprimés">Résultat %</th><th></th>' +
       "</tr></thead><tbody>" + liste.map((c) => ligneCandidat(c, false)).join("") +
-      '</tbody><tfoot><tr><th colspan="10">Total</th>' +
+      '</tbody><tfoot><tr><th class="controle"></th><th class="nom">Total</th><th colspan="8"></th>' +
       ["intention_t1", "score_t1", "intention_t2", "score_t2"].map((k) => '<th class="num" data-total="' + k + '">' + pctTxt(somme(k)) + "</th>").join("") + "<th></th></tr></tfoot></table></div>";
 
     // Hors candidats
@@ -2276,6 +2301,9 @@
       '<p class="petit discret">Source : <a href="https://github.com/2027etmoi/2027etmoi" target="_blank" rel="noopener">2027 et moi</a>, données ouvertes (Licence ouverte) qui reprennent les notices de la Commission des sondages et des déclarations de candidature sourcées. Il n’existe pas de liste officielle avant celle du Conseil constitutionnel, attendue mi-mars 2027. Pense à enregistrer le tableau avant un import : un import recharge le tableau.</p>' +
 
       '<h4>1. Candidats</h4><p class="petit">Ajoute les candidats déclarés et pressentis absents du tableau, avec leur parti, leur bord et leur date de déclaration. Renseigne aussi les dates de déclaration manquantes. Passe en « Retiré » ceux qui ont renoncé. Ne touche pas aux candidats « Officiel » ou « Non retenu », ni aux candidats absents de la source.</p>' +
+      '<p class="petit">Un candidat supprimé du tableau n’est plus rajouté par l’import.' + ((t.ignores || []).length
+        ? " Candidats concernés : " + t.ignores.map(esc).join(", ") + '. <button type="button" class="bouton-lien" data-action="vider-ignores">Vider cette liste</button>'
+        : " Aucun pour l’instant.") + "</p>" +
       (S.rapportCandidats ? rapportCandidats(S.rapportCandidats) : "") +
       '<button type="button" class="bouton bouton-clair" data-action="importer-candidats">Importer les candidats</button>' +
 
@@ -2298,12 +2326,30 @@
     return html;
   }
 
+  // Filtre du tableau des candidats : par nom et par statut. Le statut lu est celui choisi dans la ligne.
+  function filtrerTableau() {
+    const q = norm(String(S.filtreTableau || "").trim());
+    const st = S.filtreStatut || "";
+    let n = 0;
+    app.querySelectorAll("[data-ligne-cand]").forEach((tr) => {
+      const sel = tr.querySelector('[data-tab="statut"]');
+      const nomEl = tr.querySelector('[data-tab="nom"]');
+      const nom = nomEl ? nomEl.value : tr.dataset.nomCand || "";
+      const cache = (!!q && norm(nom).indexOf(q) < 0) || (!!st && (!sel || sel.value !== st));
+      tr.classList.toggle("cache", cache);
+      if (!cache) n++;
+    });
+    const compte = app.querySelector("#compte-candidats");
+    if (compte) compte.textContent = (q || st ? pluriel(n, "candidat affiché", "candidats affichés") : pluriel(n, "candidat", "candidats"));
+  }
+
   function rapportCandidats(r) {
     const lignes = [];
     lignes.push(r.ajoutes.length ? pluriel(r.ajoutes.length, "candidat ajouté", "candidats ajoutés") + " : " + r.ajoutes.join(", ") + "." : "Aucun candidat à ajouter.");
     if (r.retires.length) lignes.push("Passés en « Retiré » : " + r.retires.join(", ") + ".");
     if (r.statuts.length) lignes.push("Statut mis à jour : " + r.statuts.join(", ") + ".");
     if (r.absents.length) lignes.push("Déclarés ou pressentis dans le tableau mais absents de la source, non modifiés : " + r.absents.join(", ") + ".");
+    if (r.nonRajoutes && r.nonRajoutes.length) lignes.push("Supprimés du tableau, donc pas rajoutés : " + r.nonRajoutes.join(", ") + ".");
     if (r.dates) lignes.push(pluriel(r.dates, "date de déclaration renseignée", "dates de déclaration renseignées") + " d’après la source.");
     if (r.mise_a_jour) lignes.push("Source mise à jour le " + jour(dms(r.mise_a_jour)) + ".");
     return '<div class="message message-info petit">' + lignes.map(esc).join("<br>") + "</div>";
@@ -2792,12 +2838,78 @@
       }
     },
     "supprimer-pari": async () => {
-      if (!confirm("Supprimer définitivement ce pari ?")) return;
-      await api("/api/jeu/admin/supprimer-pari", { method: "POST", body: { pari: S.edition.id } });
+      const n = S.edition.nbParieurs || 0;
+      if (!confirm(n ? "Supprimer définitivement ce pari ? " + pluriel(n, "joueur a parié", "joueurs ont parié") + " dessus : leurs paris, leurs duels et leurs points sur ce pari seront effacés aussi." : "Supprimer définitivement ce pari ?")) return;
+      await api("/api/jeu/admin/supprimer-pari", { method: "POST", body: { pari: S.edition.id, forcer: n > 0 } });
       S.edition = null;
       await chargerEtat(true);
       notifier("Pari supprimé.");
       location.hash = "#/admin/paris";
+    },
+    "effacer-pronos": async (el) => {
+      const n = S.edition.nbParieurs || 0;
+      if (!confirm("Effacer les paris de " + pluriel(n, "joueur", "joueurs") + " sur ce pari ? Leurs duels et leurs points sur ce pari sont effacés, le résultat aussi, et le pari repasse en brouillon. C’est définitif.")) return;
+      el.disabled = true;
+      try {
+        const res = await api("/api/jeu/admin/effacer-pronos", { method: "POST", body: { pari: S.edition.id } });
+        const id = S.edition.id;
+        S.edition = null;
+        invalider();
+        await chargerEtat(true);
+        notifier(pluriel(res.pronos, "pari de joueur effacé", "paris de joueurs effacés") + ". Le pari est en brouillon.");
+        vueEditionPari(id);
+      } catch (err) {
+        el.disabled = false;
+        throw err;
+      }
+    },
+    "remise-a-zero": async (el) => {
+      const mot = prompt("Remise à zéro des tests : tous les paris des joueurs, tous les duels, tous les points et tous les résultats sont effacés, et les trois cases d’avancement du tableau sont décochées. Les paris, les candidats et leurs chiffres, les joueurs et les guildes sont gardés. C’est définitif.\n\nPour confirmer, tape EFFACER.");
+      if (mot === null) return;
+      if (mot.trim().toUpperCase() !== "EFFACER") { notifier("Remise à zéro annulée : il fallait taper EFFACER.", true); return; }
+      el.disabled = true;
+      try {
+        const res = await api("/api/jeu/admin/remise-a-zero", { method: "POST", body: { confirmation: "EFFACER" } });
+        S.edition = null;
+        S.tableau = null;
+        S.tableauFrais = false;
+        invalider();
+        await chargerEtat(true);
+        notifier("Remise à zéro faite : " + pluriel(res.pronos, "pari de joueur effacé", "paris de joueurs effacés") + ", " + pluriel(res.duels, "duel", "duels") + ", " + pluriel(res.resultats, "résultat retiré", "résultats retirés") + (res.cases ? ", " + pluriel(res.cases, "case d’avancement décochée", "cases d’avancement décochées") : "") + ".");
+        vueAdmin("paris");
+      } catch (err) {
+        el.disabled = false;
+        throw err;
+      }
+    },
+    "vider-ignores": async (el) => {
+      if (!confirm("Vider la liste ? L’import des candidats pourra de nouveau ajouter ces candidats.")) return;
+      el.disabled = true;
+      try {
+        const res = await api("/api/jeu/admin/import-ignores-vider", { method: "POST" });
+        S.tableau = res;
+        S.tableauFrais = true;
+        notifier("Liste vidée.");
+        vueAdmin("candidats");
+      } catch (err) {
+        el.disabled = false;
+        throw err;
+      }
+    },
+    "supprimer-affiches": () => {
+      const lignes = Array.from(app.querySelectorAll("[data-ligne-cand]")).filter((tr) => !tr.classList.contains("cache") && !tr.classList.contains("a-supprimer"));
+      if (!lignes.length) { notifier("Aucun candidat affiché à supprimer.", true); return; }
+      const noms = lignes.map((tr) => tr.dataset.nomCand || "(sans nom)");
+      if (!confirm("Marquer " + pluriel(lignes.length, "candidat", "candidats") + " pour suppression ?\n\n" + noms.slice(0, 30).join(", ") + (noms.length > 30 ? "…" : "") + "\n\nRien n’est supprimé avant « Enregistrer le tableau ». « Annuler » sur une ligne la garde.")) return;
+      lignes.forEach((tr) => {
+        if (!tr.dataset.ligneCand) { tr.remove(); return; }
+        tr.classList.add("a-supprimer");
+        const b = tr.querySelector('[data-action="supprimer-candidat"]');
+        if (b) b.textContent = "Annuler";
+      });
+      majTotauxTableau();
+      majControlesTableau();
+      notifier(pluriel(lignes.length, "candidat marqué", "candidats marqués") + " pour suppression. Enregistre le tableau pour appliquer.");
     },
     "guilde-sauver": async (el) => {
       const carte = el.closest("[data-guilde]");
@@ -3191,9 +3303,12 @@
       else r.valeurs[el.dataset.option] = el.value;
     },
     "tab-filtre": (el) => {
-      const q = norm(el.value.trim());
       S.filtreTableau = el.value;
-      app.querySelectorAll("[data-ligne-cand]").forEach((tr) => tr.classList.toggle("cache", !!q && norm(tr.dataset.nomCand).indexOf(q) < 0));
+      filtrerTableau();
+    },
+    "tab-statut": (el) => {
+      S.filtreStatut = el.value;
+      filtrerTableau();
     },
     "res-pct": (el) => {
       const r = S.resolution[el.dataset.pari];

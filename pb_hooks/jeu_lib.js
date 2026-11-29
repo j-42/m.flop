@@ -1783,6 +1783,7 @@ function etatTableau(app) {
   return {
     candidats: ctx.candidats,
     scrutin: ctx.scrutin,
+    ignores: lireIgnores(app),
     cotes: cotesAffichees(ctx),
     paris: paris,
     liens: liens,
@@ -1933,7 +1934,8 @@ function importerCandidats(app) {
   const coll = app.findCollectionByNameOrId("candidats");
   const recs = app.findRecordsByFilter("candidats", "id != ''", "nom", 0, 0);
   const candidats = recs.map((r) => ({ id: r.id, nom: r.getString("nom"), rec: r }));
-  const rapport = { ajoutes: [], retires: [], statuts: [], absents: [], ignores: 0, mise_a_jour: source.mise_a_jour || "" };
+  const rapport = { ajoutes: [], retires: [], statuts: [], absents: [], ignores: 0, nonRajoutes: [], mise_a_jour: source.mise_a_jour || "" };
+  const ignores = lireIgnores(app);
   const vus = {};
   (source.candidats || []).forEach((s) => {
     const statut = STATUT_SOURCE[s.statut];
@@ -1941,6 +1943,7 @@ function importerCandidats(app) {
     const c = rapprocher(s.id, s.nom, candidats);
     if (!c) {
       if (statut === "retire") { rapport.ignores++; return; }
+      if (ignores.length && rapprocher(s.id, s.nom, ignores.map((n) => ({ nom: n })))) { rapport.nonRajoutes.push(s.nom); return; }
       const r = new Record(coll);
       r.set("nom", String(s.nom || "").slice(0, 80));
       r.set("parti", String(s.parti || "").slice(0, 120));
@@ -2140,6 +2143,45 @@ function impactsTableau(app, lignes) {
   return impacts;
 }
 
+// ---------- Remise à zéro et candidats ignorés par l'import ----------
+
+// Supprime pronos, duels et historique d'un pari. Renvoie le nombre de pronos supprimés.
+function effacerPronosDuPari(app, pariId) {
+  let n = 0;
+  ["pronos", "duels", "historique"].forEach((c) => {
+    app.findRecordsByFilter(c, "pari = {:p}", "", 0, 0, { p: pariId }).forEach((r) => {
+      if (c === "pronos") n++;
+      app.delete(r);
+    });
+  });
+  return n;
+}
+
+function lireIgnores(app) {
+  let rec = null;
+  try { rec = app.findFirstRecordByFilter("reglages", "cle = 'import_ignores'"); } catch (err) { rec = null; }
+  const l = rec ? lireJSON(rec, "valeur", []) : [];
+  return Array.isArray(l) ? l : [];
+}
+
+function ecrireIgnores(app, liste) {
+  let rec = null;
+  try { rec = app.findFirstRecordByFilter("reglages", "cle = 'import_ignores'"); } catch (err) { rec = null; }
+  if (!rec) {
+    rec = new Record(app.findCollectionByNameOrId("reglages"));
+    rec.set("cle", "import_ignores");
+  }
+  rec.set("valeur", liste);
+  app.save(rec);
+}
+
+// Un candidat supprimé du tableau n'est plus rajouté par l'import des candidats.
+function ajouterIgnore(app, nom) {
+  const l = lireIgnores(app);
+  if (l.indexOf(nom) < 0) l.push(nom);
+  ecrireIgnores(app, l);
+}
+
 // ---------- Accès aux données ----------
 
 function trouver(collection, filtre, params) {
@@ -2218,7 +2260,7 @@ module.exports = {
   trouver, tous, exigerAdmin, stable, recalculerPoints,
   guildeDepuisRecord, candidatDepuisRecord, duelDepuisRecord,
   NOMS_TYPES, LIENS, nombreOuNull, ajusterSomme, cotesPremierTour, cotesSecondTour, moyennesSondages, rapprocher, slug,
-  ETAPE_DES_LIENS, controlesTableau,
+  ETAPE_DES_LIENS, controlesTableau, effacerPronosDuPari, lireIgnores, ecrireIgnores, ajouterIgnore,
   importerCandidats, calculerCotesParrainages, derniereCandidature, coteParrainages,
   renommerDansParis, etatTableau, lireScrutin, ecrireScrutin, donneesCandidat, contexteTableau, optionsReliees, synchroniserParis, cotesAffichees, importerSondages,
   debutJourParis, aujourdhuiParis, lireJour, enLiceA, pressentiA, premierEvenement, pointsProximite,

@@ -26,7 +26,9 @@ Le tableau de bord `/_/` montre tous les pronos, y compris ceux des paris encore
 
 ## Où est administré quoi
 
-Chaque donnée se saisit à un seul endroit. La page **Modifier** et la page **Résultat** de chaque pari rappellent d'où viennent ses réponses, ses cotes et son résultat, et la colonne **Résultat** de la liste des paris indique « Tableau » ou « À la main ».
+Chaque donnée se saisit à un seul endroit. La page **Modifier** et la page **Résultat** de chaque pari ont un encadré **Où se règle ce pari** : d'où viennent ses réponses, d'où viennent ses cotes, et comment son résultat est calculé. La colonne **Résultat** de la liste des paris indique « Tableau » ou « À la main ».
+
+Exemple, pour « Les 500 signatures » : le résultat est oui pour chaque candidat au statut « Officiel », non pour tous les autres. Le tableau n'accepte le statut « Officiel » qu'avec 500 parrainages ou plus. Le résultat n'est calculé que lorsque la case « La liste officielle est publiée » est cochée, et une fois le pari clos. À ce moment, il ne reste plus de « Déclaré » : chacun est passé en « Officiel », « Non retenu » ou « Retiré ».
 
 | Donnée | Où |
 |---|---|
@@ -89,12 +91,18 @@ L'onglet **Candidats** est la source unique d'information sur les candidats. Les
 | Déclaré le | Date de déclaration de candidature |
 | Retiré le | Date de retrait |
 | Rallié à | Le candidat qu'il soutient en se retirant, s'il en soutient un |
-| Parrainages : nombre | Nombre de parrainages validés par le Conseil constitutionnel |
-| Parrainages : cote 500 sig. % | Cote du pari oui ou non des 500 signatures, de 1 à 99 % |
-| 1er tour : sondage % | Moyenne des sondages du 1er tour, d'où le jeu calcule les cotes du podium, du flop 3, du premier et du dernier |
-| 1er tour : résultat % | Résultat officiel du 1er tour, en % des exprimés |
-| 2nd tour : sondage % | Intentions de vote du 2nd tour des deux finalistes, d'où le jeu calcule la cote de l'élu |
-| 2nd tour : résultat % | Résultat officiel du 2nd tour, en % des exprimés |
+| Parrainages « Nombre » | Nombre de parrainages validés par le Conseil constitutionnel |
+| Parrainages « Cote 500 sig. % » | Cote du pari oui ou non des 500 signatures, de 1 à 99 % |
+| 1er tour « Sondage % » | Moyenne des sondages du 1er tour, d'où le jeu calcule les cotes du podium, du flop 3, du premier et du dernier |
+| 1er tour « Résultat % » | Résultat officiel du 1er tour, en % des exprimés |
+| 2nd tour « Sondage % » | Intentions de vote du 2nd tour des deux finalistes, d'où le jeu calcule la cote de l'élu |
+| 2nd tour « Résultat % » | Résultat officiel du 2nd tour, en % des exprimés |
+
+Le tableau défile dans un cadre à la hauteur de l'écran. L'en-tête, la ligne Total et les colonnes de contrôle et de nom restent visibles pendant le défilement. Pour défiler de côté : la barre en bas du cadre, Maj + molette, ou le pavé tactile.
+
+Au-dessus du tableau, un champ cherche par nom et une liste filtre par statut. Le bouton **Supprimer les candidats affichés** marque pour suppression tous les candidats que le filtre affiche : par exemple, filtre « Retiré », puis ce bouton. Rien n'est supprimé avant **Enregistrer le tableau** ; le bouton **Annuler** d'une ligne la garde.
+
+Un candidat supprimé n'est plus rajouté par l'import des candidats. La liste de ces candidats s'affiche dans la carte Imports, avec un bouton pour la vider.
 
 La première colonne affiche une pastille sur les lignes à vérifier : rouge pour une erreur qui bloquera l'enregistrement, orange pour un point à vérifier. Le détail s'affiche au survol de la pastille et dans l'encadré au-dessus du tableau, mis à jour pendant la saisie.
 
@@ -303,7 +311,15 @@ Ils sont recalculés en permanence et deviennent définitifs quand tous les pari
 
 **Un candidat annonce son retrait puis se ravise.** Efface sa date de retrait et remets-le en « Déclaré ». Le pari « Le prochain qui se désiste » qu'il a clos le reste, avec le résultat calculé comme ci-dessus. Pour continuer à jouer, crée un nouveau pari « Le prochain qui se désiste » : il partira des candidats en lice à sa date d'ouverture.
 
-**Un candidat doit disparaître du tableau.** Il ne peut être supprimé que s'il ne figure dans aucun pari où des joueurs ont parié. Sinon, passe-le en « Retiré ».
+**Un candidat doit disparaître du tableau.** Il ne peut être supprimé que s'il ne figure dans aucun pari où des joueurs ont parié. Sinon, passe-le en « Retiré ». S'il s'agit de paris de test : efface les paris des joueurs sur ce pari, ou fais la remise à zéro des tests (voir ci-dessous), puis supprime le candidat.
+
+**Nettoyer après des tests.** Trois moyens, du plus ciblé au plus large :
+
+- page **Modifier** d'un pari, **Effacer les paris des joueurs** : les paris des joueurs, leurs duels et leurs points sur ce pari sont effacés, le résultat aussi, et le pari repasse en brouillon. Type, barème et cotes redeviennent modifiables ;
+- page **Modifier** d'un pari, **Supprimer ce pari** : possible même si des joueurs ont parié, après une confirmation qui indique leur nombre. Leurs paris, duels et points sur ce pari partent avec lui ;
+- onglet **Paris**, carte **Remise à zéro des tests**, **Tout remettre à zéro** : tous les paris des joueurs, tous les duels, tous les points et tous les résultats sont effacés, et les trois cases d'avancement du tableau sont décochées. Il faut taper EFFACER pour confirmer. Les paris, les candidats et les chiffres du tableau, les joueurs, les guildes et les invitations sont gardés. À faire avant d'ouvrir le jeu pour de vrai.
+
+Ces effacements sont définitifs.
 
 **Un pari n'apparaît pas aux joueurs.** Il est en brouillon, ou sa date d'ouverture n'est pas atteinte.
 
