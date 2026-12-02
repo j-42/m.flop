@@ -169,7 +169,14 @@ function pointsBruts(pari, reponse, resultat) {
   if (!reponse || !resultat) return 0;
   const options = pari.options || [];
   let brut = 0;
-  if (pari.type === "choix") {
+  if (pari.type === "choix" && reponse.libre) {
+    // Nom écrit par le joueur : juste s'il correspond au nom d'un gagnant (accents, majuscules et
+    // ponctuation ignorés) ou si l'admin l'a validé. Il rapporte les points d'un nom ajouté.
+    // Sans déclaration (« Personne avant la clôture »), aucun nom écrit n'est juste.
+    const noms = resultat.noms || [];
+    const justes = noms.length ? noms.concat((pari.config || {}).libres_valides || []).map(slug) : [];
+    brut = justes.indexOf(slug(reponse.libre)) >= 0 ? pointsLibre(pari) : 0;
+  } else if (pari.type === "choix") {
     // Plusieurs bonnes réponses possibles : deux candidats qui se retirent le même jour, par exemple.
     const justes = [resultat.option].concat(resultat.ex_aequo || []);
     if (reponse.option && justes.indexOf(reponse.option) >= 0) {
@@ -271,6 +278,21 @@ function pointsProximite(v, reel) {
   const base = Math.max(Math.abs(reel), 100);
   return Math.max(0, 100 - (200 * Math.abs(v - reel)) / base);
 }
+// Pari qui accepte un nom écrit par le joueur : « Le prochain qui se présente ».
+function accepteNomLibre(pari) {
+  const lien = LIENS[(pari.config || {}).lien];
+  return !!(lien && lien.nomsLibres);
+}
+
+// Points d'un nom ajouté par le joueur : réglés dans le pari, sinon le double des points fixes.
+function pointsLibre(pari) {
+  const c = pari.config || {};
+  const v = Number(c.points_libre);
+  if (c.points_libre !== undefined && c.points_libre !== null && c.points_libre !== "" && isFinite(v) && v >= 0) return v;
+  const f = pointsFixes(pari);
+  return f === null ? 200 : 2 * f;
+}
+
 function pointsFixes(pari) {
   const c = pari.config || {};
   if (c.points_fixes === undefined || c.points_fixes === null || c.points_fixes === "") return null;
@@ -302,6 +324,14 @@ function normaliserReponse(pari, r) {
   r = r || {};
   const ids = (pari.options || []).map((o) => o.id);
   if (pari.type === "choix") {
+    // « Le prochain qui se présente » : le joueur peut écrire un nom absent de la liste.
+    // Un nom qui correspond à une réponse de la liste devient cette réponse.
+    if (!r.option && r.libre !== undefined && accepteNomLibre(pari)) {
+      const libre = String(r.libre || "").trim().replace(/\s+/g, " ").slice(0, 60);
+      if (libre.length < 2) throw erreur("Écris le nom de la personne : 2 caractères au moins.");
+      const deja = (pari.options || []).find((o) => slug(o.label) === slug(libre));
+      return deja ? { option: deja.id } : { libre: libre };
+    }
     if (ids.indexOf(r.option) < 0) throw erreur("Choisis une réponse dans la liste.");
     return { option: r.option };
   }
@@ -425,10 +455,14 @@ function normaliserResultat(pari, r) {
   r = r || {};
   const ids = (pari.options || []).map((o) => o.id);
   if (pari.type === "choix") {
-    if (ids.indexOf(r.option) < 0) throw erreur("Choisis la bonne réponse dans la liste.");
-    const sortie = { option: r.option };
-    const autres = (r.ex_aequo || []).filter((id) => ids.indexOf(id) >= 0 && id !== r.option);
+    // « Le prochain qui se présente » : le gagnant peut être absent des réponses du pari ; ses noms
+    // servent à reconnaître les noms écrits par les joueurs.
+    const avecNoms = accepteNomLibre(pari) && Array.isArray(r.noms) && r.noms.length > 0;
+    if (ids.indexOf(r.option) < 0 && !avecNoms) throw erreur("Choisis la bonne réponse dans la liste.");
+    const sortie = { option: String(r.option) };
+    const autres = (r.ex_aequo || []).filter((id) => (avecNoms || ids.indexOf(id) >= 0) && id !== r.option);
     if (autres.length) sortie.ex_aequo = autres;
+    if (avecNoms) sortie.noms = r.noms.map((x) => String(x).slice(0, 80));
     return sortie;
   }
   if (pari.type === "oui_non") {
@@ -597,6 +631,15 @@ function normaliserPari(b) {
   if (b.type === "choix" && cfg.points_fixes !== undefined && cfg.points_fixes !== "" && cfg.points_fixes !== null) {
     config.points_fixes = nombreCfg("points_fixes", 100, 1, 300, "Les points d'une bonne réponse");
   }
+  if (b.type === "choix" && cfg.lien && LIENS[cfg.lien] && LIENS[cfg.lien].nomsLibres) {
+    // Sans réglage : le double des points fixes (pointsLibre). Pas de valeur par défaut enregistrée, pour qu'un pari
+    // déjà parié reste modifiable (le barème figé est comparé tel qu'il a été enregistré).
+    if (cfg.points_libre !== undefined && cfg.points_libre !== "" && cfg.points_libre !== null) {
+      config.points_libre = nombreCfg("points_libre", 200, 1, 600, "Les points d'un nom ajouté par le joueur");
+    }
+    // Noms écrits par les joueurs que l'admin a reconnus comme le bon candidat.
+    config.libres_valides = (Array.isArray(cfg.libres_valides) ? cfg.libres_valides : []).map((x) => String(x).trim().slice(0, 60)).filter(Boolean);
+  }
   if (b.type === "scores") {
     config.unite = "%";
     config.pente = Number(String(cfg.pente || 10).replace(",", "."));
@@ -706,7 +749,7 @@ function verifierModifPari(actuel, nouveau, pronos, maintenant) {
   if (Math.abs(Number(nouveau.coef) - Number(actuel.coef)) > 1e-9) throw erreur(deja + "le coefficient ne peut plus changer.");
   const cfgA = actuel.config || {};
   const cfgN = nouveau.config || {};
-  ["pente", "places", "sens", "lien", "points_fixes", "bonus_pile", "pts_reste", "pts_retrait", "pts_ralliement", "bonus_rallie", "pts_place", "pts_present", "pts_pct", "pente_pct"].forEach((k) => {
+  ["pente", "places", "sens", "lien", "points_fixes", "points_libre", "bonus_pile", "pts_reste", "pts_retrait", "pts_ralliement", "bonus_rallie", "pts_place", "pts_present", "pts_pct", "pente_pct"].forEach((k) => {
     if (cfgA[k] === undefined && cfgN[k] === undefined) return;
     if (String(cfgA[k]) !== String(cfgN[k])) throw erreur(deja + "le barème ne peut plus changer.");
   });
@@ -739,9 +782,17 @@ function statistiques(pari, pronos) {
   const stats = { participants: pronos.length };
   if (pari.type === "choix") {
     stats.compte = {};
+    // Noms écrits par les joueurs, regroupés malgré les différences d'accents et de majuscules.
+    stats.libres = {};
     pronos.forEach((p) => {
       const id = p.reponse && p.reponse.option;
       if (id) stats.compte[id] = (stats.compte[id] || 0) + 1;
+      const libre = p.reponse && p.reponse.libre;
+      if (libre) {
+        const k = slug(libre);
+        if (!stats.libres[k]) stats.libres[k] = { nom: libre, n: 0 };
+        stats.libres[k].n++;
+      }
     });
   } else if (pari.type === "oui_non") {
     stats.oui = {};
@@ -1304,14 +1355,16 @@ function enLiceAOuverture(ctx, p) {
 
 // Le premier événement (retrait ou déclaration) parmi les réponses d'un pari, entre son ouverture et sa clôture.
 // Sans événement une fois le pari clos : « Personne avant la clôture ».
-function premierEvenement(ctx, p, champ) {
+// tous : tout candidat du tableau compte, pas seulement les réponses du pari (« Le prochain qui se présente »).
+// Le résultat donne aussi les noms des gagnants, pour reconnaître les noms écrits par les joueurs.
+function premierEvenement(ctx, p, champ, tous) {
   const ids = (p.options || []).map((o) => o.id);
   const ouverture = dateMs(p.ouverture);
   const cloture = dateMs(p.cloture);
   let premier = null;
   let qui = [];
   ctx.candidats.forEach((c) => {
-    if (ids.indexOf(c.id) < 0 || !c[champ]) return;
+    if ((!tous && ids.indexOf(c.id) < 0) || !c[champ]) return;
     const t = debutJourParis(c[champ]);
     if (t + 86400000 <= ouverture || t > cloture) return;
     if (premier === null || t < premier) { premier = t; qui = [c.id]; }
@@ -1320,6 +1373,7 @@ function premierEvenement(ctx, p, champ) {
   if (qui.length) {
     const sortie = { option: qui[0] };
     if (qui.length > 1) sortie.ex_aequo = qui.slice(1);
+    if (tous) sortie.noms = qui.map((id) => (ctx.candidats.find((c) => c.id === id) || {}).nom).filter(Boolean);
     return sortie;
   }
   if (Date.now() >= cloture && ids.indexOf(PERSONNE.id) >= 0) return { option: PERSONNE.id };
@@ -1572,9 +1626,10 @@ const LIENS = {
     resultat: (ctx, p) => premierEvenement(ctx, p, "date_retrait"),
   },
   candidature: {
-    nom: "Le prochain qui se présente", type: "choix", sansCotes: true, avecPersonne: true, ajoutsOuverts: true, auto: "date_declaration",
+    nom: "Le prochain qui se présente", type: "choix", sansCotes: true, avecPersonne: true, ajoutsOuverts: true, auto: "date_declaration", nomsLibres: true,
     options: (ctx, p) => optionsCandidats(ctx.candidats.filter((c) => pressentiA(c, dateMs(p.ouverture) || Date.now())), null),
-    resultat: (ctx, p) => premierEvenement(ctx, p, "date_declaration"),
+    // Tout candidat du tableau qui se déclare entre l'ouverture et la clôture, pressenti ou non.
+    resultat: (ctx, p) => premierEvenement(ctx, p, "date_declaration", true),
   },
   ralliements: {
     nom: "Les ralliements", type: "ralliements",
@@ -2125,10 +2180,10 @@ function impactsTableau(app, lignes) {
     let premier = null;
     let noms = [];
     lignes.forEach((l) => {
-      if (!l.id || ids.indexOf(l.id) < 0) return;
+      if (!lien.nomsLibres && (!l.id || ids.indexOf(l.id) < 0)) return;
       const nouveau = l.donnees[lien.auto];
       if (!nouveau) return;
-      if (actuels[l.id] && actuels[l.id][lien.auto] === nouveau) return;
+      if (l.id && actuels[l.id] && actuels[l.id][lien.auto] === nouveau) return;
       const t = debutJourParis(nouveau);
       if (t + 86400000 <= ouverture || t > maintenant) return;
       if (premier === null || t < premier) { premier = t; noms = [l.nom]; }
@@ -2309,7 +2364,7 @@ module.exports = {
   trouver, tous, exigerAdmin, stable, recalculerPoints,
   guildeDepuisRecord, candidatDepuisRecord, duelDepuisRecord,
   NOMS_TYPES, LIENS, nombreOuNull, ajusterSomme, cotesPremierTour, cotesSecondTour, moyennesSondages, rapprocher, slug,
-  ETAPE_DES_LIENS, controlesTableau, MEDIAS, EXTENSIONS_MEDIAS, lireMedias, recordMedia, infosPub, effacerPronosDuPari, lireIgnores, ecrireIgnores, ajouterIgnore,
+  ETAPE_DES_LIENS, controlesTableau, MEDIAS, EXTENSIONS_MEDIAS, lireMedias, recordMedia, infosPub, accepteNomLibre, pointsLibre, effacerPronosDuPari, lireIgnores, ecrireIgnores, ajouterIgnore,
   importerCandidats, calculerCotesParrainages, derniereCandidature, coteParrainages,
   renommerDansParis, etatTableau, lireScrutin, ecrireScrutin, donneesCandidat, contexteTableau, optionsReliees, synchroniserParis, cotesAffichees, importerSondages,
   debutJourParis, aujourdhuiParis, lireJour, enLiceA, pressentiA, premierEvenement, pointsProximite,

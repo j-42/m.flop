@@ -109,7 +109,7 @@ Une option : `{ id, label, pct }`. `pct` est la probabilité en %, ou `null` qua
 
 | Type | Réponse d'un joueur | Résultat |
 |---|---|---|
-| `choix` | `{ option }` | `{ option, ex_aequo? }` |
+| `choix` | `{ option }`, ou `{ libre }` pour « Le prochain qui se présente » | `{ option, ex_aequo?, noms? }` |
 | `oui_non` | `{ reponses: { id: "oui" ou "non" } }` | `{ oui: [ids] }` |
 | `classement` | `{ ordre: [ids] }` | `{ ordre: [ids] }` |
 | `estimation` | `{ valeur }` | `{ valeur }` |
@@ -205,7 +205,7 @@ Règles :
 - `synchroniserParis(app, resolutionSeule)` met à jour les options des paris reliés non résolus, puis résout ceux qui sont clos et dont le tableau donne un résultat. Un pari relié résolu dont le tableau ne donne plus de résultat (case décochée) repasse en `publie`, sans résultat, et ses points retombent à 0. Elle tourne après chaque enregistrement du tableau, chaque création ou modification de pari relié, chaque clôture, et toutes les 10 minutes.
 - Figement (`optionsReliees`) : dès qu'un prono existe, les options et les cotes ne changent plus. Seuls les types `oui_non` et `vote`, et les liens `ajoutsOuverts`, acceptent de nouvelles réponses tant que le pari est ouvert.
 - Candidats du 1er tour : les `officiel` ; tant qu'il n'y en a aucun et que la liste officielle n'est pas cochée, les `declare`. Finalistes : les deux meilleurs `score_t1` parmi eux.
-- `desistement` et `candidature` se clôturent d'eux-mêmes au premier événement entre l'ouverture et la clôture. Sans événement à la clôture, le résultat est `x_personne`. L'enregistrement du tableau demande une confirmation (`impactsTableau`, réponse `aConfirmer`) quand une saisie va clore un pari ouvert.
+- `desistement` et `candidature` se clôturent d'eux-mêmes au premier événement entre l'ouverture et la clôture. Sans événement à la clôture, le résultat est `x_personne`. Pour `candidature` (`nomsLibres`), tout candidat du tableau compte, pas seulement les réponses du pari ; le résultat porte aussi `noms`, les noms des gagnants. Le joueur peut répondre `{ libre: "nom" }` : juste si son `slug` correspond à un nom de `resultat.noms` ou de `config.libres_valides` (validés par l'admin, route `admin/libres-valider`), pour `config.points_libre` points (le double des points fixes par défaut). L'enregistrement du tableau demande une confirmation (`impactsTableau`, réponse `aConfirmer`) quand une saisie va clore un pari ouvert.
 
 ### 8.4 Enregistrement du tableau et contrôles
 

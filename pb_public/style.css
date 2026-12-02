@@ -1468,3 +1468,5 @@ th[aria-sort="ascending"] .tri, th[aria-sort="descending"] .tri { color: var(--e
 .tableau-candidats tr.corrige-auto select[data-tab="statut"] { border-color: var(--vert); font-weight: 700; }
 .bloc-correction { margin-bottom: .75rem; }
 .tableau-candidats thead th .tri { font-weight: 600; }
+
+.nom-libre { margin-top: 1rem; }

@@ -170,7 +170,7 @@ Un pari n'est résolu qu'après sa clôture. Si tu corriges une donnée du table
 | Ce que tu saisis dans le tableau | Effet |
 |---|---|
 | Une date de retrait, pour un candidat du pari « Le prochain qui se désiste » encore ouvert | Une fenêtre demande confirmation. Si tu valides, le pari se clôt à la date du retrait et se résout avec ce candidat. Si tu annules, rien n'est enregistré |
-| Le passage en « Déclaré » d'un pressenti du pari « Le prochain qui se présente » encore ouvert | Même chose, à la date de déclaration |
+| Une date de déclaration pour un candidat du tableau, pressenti ou nouveau, pendant que « Le prochain qui se présente » est ouvert | Même chose, à la date de déclaration |
 | Un nouveau pressenti | Il entre dans le pari « Le prochain qui se présente » s'il est ouvert |
 | Un nouveau nom, quel qu'il soit | Il entre dans « Le prochain entarté » et « Mon vote » s'ils sont ouverts |
 | Une date de retrait et un ralliement | Servent au résultat du pari des ralliements, calculé à sa clôture |
@@ -224,7 +224,7 @@ Une correction se fait de la même façon : saisis le bon résultat, tout est re
 | Le Boulet des signatures | Un seul choix | Candidats en lice à l'ouverture | Saisies dans le pari | Date prévue | Le moins de parrainages parmi les non-retirés à la clôture |
 | Combien de candidats sur la liste officielle ? | Estimation | Un nombre | Aucune | Date prévue | Nombre de candidats « Officiel », case liste officielle cochée |
 | Le prochain qui se désiste | Un seul choix | Candidats en lice à l'ouverture, et « Personne avant la clôture » | Aucune : points fixes | Le jour du premier retrait, ou la date prévue | Le premier retiré, ou « Personne » |
-| Le prochain qui se présente | Un seul choix | Pressentis, et « Personne avant la clôture » | Aucune : points fixes | Le jour de la première déclaration, ou la date prévue | Le premier déclaré, ou « Personne » |
+| Le prochain qui se présente | Un seul choix | Pressentis, « Personne avant la clôture », ou un nom écrit par le joueur | Aucune : points fixes ; un nom écrit rapporte les points d'un nom ajouté (le double par défaut) | Le jour de la première déclaration, ou la date prévue | Le premier candidat du tableau déclaré, pressenti ou non, ou « Personne » |
 | Les ralliements | Ralliements | Candidats en lice à l'ouverture | Aucune, barème fixe | Date prévue, ou clôture anticipée | Dates de retrait et ralliements du tableau |
 | Le prochain entarté | Un seul choix | Tous les noms | Aucune : points fixes | Clôture anticipée à la date de l'entartage | Saisi à la main |
 | Top 5 du prochain sondage | Top | Saisies à la main dans le pari | Aucune, barème fixe | Avant la publication du sondage | Saisi à la main : le top et les scores |
@@ -235,6 +235,14 @@ Une correction se fait de la même façon : saisis le bon résultat, tout est re
 
 Les candidats du 1er tour sont ceux de la liste officielle dès qu'il y en a, sinon les déclarés.
 
+
+### Les noms écrits par les joueurs (« Le prochain qui se présente »)
+
+Sous la liste des pressentis, chaque joueur peut écrire un nom absent de la liste (« Quelqu'un d'autre ? »). Un nom qui correspond à un pressenti de la liste devient ce pressenti. Dans la page **Modifier** du pari, **Points d'un nom ajouté par le joueur** règle ce que rapporte un nom juste : le double d'une bonne réponse par défaut, figé au premier pari comme les autres points.
+
+Le résultat est le premier candidat du tableau qui reçoit une date de déclaration entre l'ouverture et la clôture, qu'il ait été pressenti ou non. Pour un candidat surprise, ajoute-le au tableau avec sa date de déclaration : le pari se clôt et se résout comme d'habitude.
+
+Un nom écrit est juste s'il correspond au nom du gagnant dans le tableau, sans tenir compte des accents, des majuscules ni de la ponctuation. Pour une autre écriture (faute de frappe, surnom), la page **Résultat** du pari liste les noms écrits : coche ceux qui désignent le gagnant, puis **Enregistrer les noms validés** ; les points sont recalculés. Si personne ne s'est présenté avant la clôture, aucun nom écrit n'est juste.
 ## Processus pas à pas, période par période
 
 ### Maintenant, pendant la campagne

@@ -477,8 +477,20 @@
   }
   function libelle(pari, id) {
     const o = (pari.options || []).find((x) => x.id === id);
-    return o ? o.label : "réponse retirée";
+    if (o) return o.label;
+    // Un gagnant absent des réponses du pari (candidat déclaré sans avoir été pressenti) : son nom dans le tableau.
+    const c = S.etat ? (S.etat.candidats || []).find((x) => x.id === id) : null;
+    return c ? c.nom : "réponse retirée";
   }
+  // « Le prochain qui se présente » : le joueur peut écrire un nom absent de la liste.
+  function accepteNomLibre(p) { return (p.config || {}).lien === "candidature"; }
+  function pointsLibreDe(p) {
+    const v = p.config ? p.config.points_libre : undefined;
+    if (v !== undefined && v !== null && v !== "" && isFinite(Number(v))) return Number(v);
+    const f = pointsFixesDe(p);
+    return f === null ? 200 : 2 * f;
+  }
+  function slugNom(s) { return norm(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
   function puceEtat(p) {
     const txt = {
       brouillon: "Brouillon",
@@ -911,7 +923,7 @@
   }
   function saisieComplete(p, s) {
     if (!s) return false;
-    if (p.type === "choix") return !!s.option;
+    if (p.type === "choix") return !!s.option || (accepteNomLibre(p) && String(s.libre || "").trim().length >= 2);
     if (p.type === "oui_non") return Object.keys(s.reponses || {}).length > 0;
     if (p.type === "classement" || p.type === "top") return (s.ordre || []).length === placesDe(p);
     if (p.type === "nombres") {
@@ -987,6 +999,7 @@
       const fixes = pointsFixesDe(p);
       return (fixes !== null ? "Une seule réponse. Pas de cote ici : aucun sondage ne porte sur cet événement. Une bonne réponse rapporte " + nb(fixes) + " points." :
         "Une seule réponse. Si c’est la bonne, tu gagnes 10 ÷ sa probabilité : le gain est affiché sur chaque bulletin.") +
+        (accepteNomLibre(p) ? " Tu peux aussi écrire un nom absent de la liste : s’il se présente le premier, il rapporte " + nb(pointsLibreDe(p)) + " points." : "") +
         (auto ? " Ce pari se clôt tout seul le jour " + auto + " : les réponses données ce jour-là ou après ne comptent pas." : "") + c;
     }
     if (p.type === "nombres") return "Donne un nombre pour les candidats de ton choix. Pour chacun, tu pars de 100 points et tu en perds selon l’écart, en proportion du vrai nombre. Tu gagnes la moyenne, plus " + nb(Number(p.config.bonus_pile === undefined ? 200 : p.config.bonus_pile)) + " points pour chaque nombre tout pile." + c;
@@ -1042,7 +1055,12 @@
             (fixes !== null ? '<span class="bulletin-gain"><b>+' + nb(avecCoef(p, fixes)) + "</b></span>"
               : o.pct !== null && o.pct !== undefined ? '<span class="bulletin-gain"><b>+' + nb(avecCoef(p, pointsProba(o.pct))) + "</b><small>" + pctTxt(o.pct) + "</small></span>" : "") +
             "</button>";
-        }).join("") + "</div>";
+        }).join("") + "</div>" +
+        (accepteNomLibre(p)
+          ? '<div class="carte nom-libre"><label class="champ" style="margin:0"><span>Quelqu’un d’autre ?</span>' +
+            '<input type="text" maxlength="60" autocomplete="off" placeholder="Prénom et nom" value="' + esc(s.libre || "") + '" data-input="nom-libre" data-pari="' + esc(p.id) + '" data-cle="libre-' + esc(p.id) + '"' + dis + ">" +
+            "<small>Une personne absente de la liste. Si c’est elle qui se présente la première, tu gagnes <b>+" + nb(avecCoef(p, pointsLibreDe(p))) + "</b> points. Écrire un nom remplace le choix fait dans la liste.</small></label></div>"
+          : "");
     }
     if (p.type === "oui_non") {
       const reps = s.reponses || {};
@@ -1183,7 +1201,7 @@
 
   function resumeReponse(p, r) {
     if (!r) return "";
-    if (p.type === "choix") return esc(libelle(p, r.option));
+    if (p.type === "choix") return r.libre ? "« " + esc(r.libre) + " » <small class=\"discret\">(nom ajouté)</small>" : esc(libelle(p, r.option));
     if (p.type === "oui_non") {
       const reps = r.reponses || {};
       const oui = Object.keys(reps).filter((k) => reps[k] === "oui").length;
@@ -1258,7 +1276,20 @@
         juste: juste(o.id), moi: mien && mien.option === o.id,
         note: [juste(o.id) ? '<span class="marque-resultat">Bonne réponse</span>' : "", mien && mien.option === o.id ? "ton choix" : ""].filter(Boolean).join(", "),
       })).filter((l) => l.valeur > 0 || l.juste).sort((a, b) => b.valeur - a.valeur);
-      html += barres(lignes, Math.max.apply(null, lignes.map((l) => l.valeur)));
+      // Noms écrits par les joueurs, et gagnant absent des réponses du pari.
+      const valides = res && res.noms && res.noms.length ? res.noms.concat((p.config || {}).libres_valides || []).map(slugNom) : [];
+      const libres = st.libres || {};
+      Object.keys(libres).forEach((k) => {
+        const ok = valides.indexOf(k) >= 0;
+        const moi = mien && mien.libre && slugNom(mien.libre) === k;
+        lignes.push({ label: libres[k].nom + " (nom ajouté)", valeur: libres[k].n, juste: ok, moi: moi,
+          note: [ok ? '<span class="marque-resultat">Bonne réponse</span>' : "", moi ? "ton choix" : ""].filter(Boolean).join(", ") });
+      });
+      if (res && res.option && !p.options.some((o) => o.id === res.option) && !lignes.some((l) => l.juste)) {
+        lignes.push({ label: libelle(p, res.option), valeur: 0, juste: true, note: '<span class="marque-resultat">Bonne réponse</span>' });
+      }
+      lignes.sort((a, b) => b.valeur - a.valeur);
+      html += barres(lignes, Math.max.apply(null, [1].concat(lignes.map((l) => l.valeur))));
     } else if (p.type === "oui_non") {
       const oui = st.oui || {};
       const non = st.non || {};
@@ -1651,7 +1682,7 @@
       '<p class="discret">Exemple : pour « Le Boulet des signatures », tu choisis un candidat donné à 5 %. S’il a bien le moins de parrainages, tu gagnes 200 points.</p>' +
       '<h3 id="r-evenements">Les paris sur les coulisses de la campagne</h3><p>Trois paris à un seul choix portent sur des événements :</p>' +
       "<ul><li><strong>Le prochain qui se désiste</strong> : parmi les candidats en lice à l’ouverture du pari.</li>" +
-      "<li><strong>Le prochain qui se présente</strong> : parmi les personnalités pressenties.</li>" +
+      "<li><strong>Le prochain qui se présente</strong> : parmi les personnalités pressenties, ou un nom que tu écris toi-même. Un nom écrit qui se présente le premier rapporte plus de points.</li>" +
       "<li><strong>Le prochain entarté</strong> : parmi tous les noms, même retirés ou pressentis.</li></ul>" +
       "<p>Pas de cote pour ces trois paris : aucun sondage ne porte sur ces événements. Chaque bonne réponse rapporte le même nombre de points, affiché sur le pari.</p>" +
       "<p>Les deux premiers se clôturent tout seuls le jour où l’événement arrive : les réponses données ce jour-là ou après ne comptent pas, et chacun retrouve la réponse qu’il avait avant. S’il ne se passe rien avant la date de clôture prévue, la bonne réponse est « Personne avant la clôture ». Pour l’entartage, l’admin clôt le pari à la date de l’entartage.</p>" +
@@ -2117,13 +2148,18 @@
     const fige = ed.nbParieurs > 0;
     const explications = {
       desistement: "Les candidats en lice à l’ouverture du pari, et « Personne avant la clôture ». Le pari se clôt tout seul quand tu saisis une date de retrait pour l’un d’eux dans le tableau.",
-      candidature: "Les pressentis du tableau, et « Personne avant la clôture ». Un pressenti ajouté pendant que le pari est ouvert entre dans la liste. Le pari se clôt tout seul quand tu passes l’un d’eux en « Déclaré ».",
+      candidature: "Les pressentis du tableau, et « Personne avant la clôture ». Un pressenti ajouté pendant que le pari est ouvert entre dans la liste. Chaque joueur peut aussi écrire un nom absent de la liste. Le pari se clôt tout seul dès qu’un candidat du tableau, pressenti ou non, reçoit une date de déclaration.",
       entartage: "Tous les noms du tableau, même retirés ou pressentis. Un nom ajouté pendant que le pari est ouvert entre dans la liste. Tu clos le pari à la date de l’entartage et tu saisis le résultat.",
     };
     let html = "<fieldset><legend>Points et réponses possibles</legend>" +
       '<p class="discret petit">Pas de cote : aucun sondage ne porte sur ces événements. Chaque bonne réponse rapporte le même nombre de points.</p>' +
       '<label class="champ" style="max-width:20rem"><span>Points d’une bonne réponse</span><input type="number" min="1" max="300" step="1" value="' + esc(ed.config.points_fixes === undefined ? 100 : ed.config.points_fixes) + '" data-edcfg="points_fixes"' + (fige ? " disabled" : "") + ">" +
       (fige ? "<small>Des joueurs ont parié : les points sont figés.</small>" : "") + "</label>" +
+      (lien === "candidature"
+        ? '<label class="champ" style="max-width:20rem"><span>Points d’un nom ajouté par le joueur</span><input type="number" min="1" max="600" step="1" value="' +
+          esc(ed.config.points_libre === undefined ? 2 * (ed.config.points_fixes === undefined ? 100 : Number(ed.config.points_fixes)) : ed.config.points_libre) + '" data-edcfg="points_libre"' + (fige ? " disabled" : "") + ">" +
+          "<small>Le joueur peut écrire un nom absent de la liste ; s’il se présente le premier, cette réponse rapporte ces points. Par défaut : le double d’une bonne réponse.</small></label>"
+        : "") +
       '<p class="discret petit">' + esc(explications[lien] || "") + " La liste se remet à jour à chaque enregistrement.</p>";
     html += ed.options.length
       ? '<p class="petit">' + pluriel(ed.options.length, "réponse possible", "réponses possibles") + " : " + ed.options.map((o) => esc(o.label)).join(", ") + ".</p>"
@@ -2186,7 +2222,7 @@
       blanc_t2: { reponses: nombre, cotes: bareme, resultat: "Le chiffre « Vote blanc », colonne 2nd tour, du tableau « Hors candidats »." + Q2 },
       vote_t2: { reponses: "Les deux finalistes, puis tous les autres candidats du tableau, plus Vote blanc et Abstention.", cotes: "Pas de cote : ce pari ne rapporte pas de points.", resultat: "Affichage seulement : la " + COL.resT2 + ", le vote blanc et l’abstention du 2nd tour." + Q2 },
       desistement: { reponses: enLice + " Plus « Personne ».", cotes: fixes, resultat: "Le premier candidat qui reçoit une date dans la " + COL.retire + " du tableau, entre l’ouverture et la clôture du pari. Le pari se clôt tout seul à ce moment. Sans retrait à la clôture : « Personne »." },
-      candidature: { reponses: "Les candidats du tableau au statut « Pressenti », plus « Personne ».", cotes: fixes, resultat: "Le premier pressenti qui passe en « Déclaré » (" + COL.declare + " du tableau), entre l’ouverture et la clôture du pari. Le pari se clôt tout seul à ce moment. Sans déclaration à la clôture : « Personne »." },
+      candidature: { reponses: "Les candidats du tableau au statut « Pressenti », plus « Personne ». Chaque joueur peut aussi écrire un nom absent de la liste.", cotes: fixes + " Un nom écrit par le joueur rapporte les points d’un nom ajouté, réglés au même endroit.", resultat: "Le premier candidat du tableau, pressenti ou non, qui reçoit une date de déclaration (" + COL.declare + ") entre l’ouverture et la clôture du pari. Le pari se clôt tout seul à ce moment. Un nom écrit par un joueur gagne s’il correspond à ce candidat (accents et majuscules ignorés) ou si tu le valides dans la page Résultat. Sans déclaration à la clôture : « Personne »." },
       ralliements: { reponses: enLice, cotes: bareme, resultat: "À la clôture du pari, pour chaque candidat : « reste » s’il n’a pas de date dans la " + COL.retire + " avant la clôture ; sinon « se rallie » à la personne indiquée dans la " + COL.rallie + ", ou « se retire » si elle est vide." },
       entartage: { reponses: "Tous les candidats du tableau. Les joueurs peuvent en ajouter.", cotes: fixes, resultat: "Saisi à la main dans la page Résultat de ce pari." },
     };
@@ -2722,6 +2758,40 @@
     return html;
   }
 
+  // Noms écrits par les joueurs : reconnus automatiquement s'ils correspondent au gagnant, sinon validés par l'admin.
+  function blocNomsLibres(p, apercu) {
+    const res = p.resultat || (apercu && apercu.resultat) || null;
+    const auto = ((res && res.noms) || []).map(slugNom);
+    const valides = ((p.config || {}).libres_valides || []).map(slugNom);
+    const groupes = {};
+    (p.pronos || []).forEach((pr) => {
+      const l = pr.reponse && pr.reponse.libre;
+      if (!l) return;
+      const k = slugNom(l);
+      if (!groupes[k]) groupes[k] = { nom: l, n: 0 };
+      groupes[k].n++;
+    });
+    const cles = Object.keys(groupes).sort((a, b) => groupes[b].n - groupes[a].n);
+    let html = "<h2>Noms écrits par les joueurs</h2>";
+    if (!cles.length) return html + '<p class="discret">Aucun joueur n’a écrit de nom.</p>';
+    if (!res || !res.noms || !res.noms.length) {
+      return html + '<p class="discret">' + (res ? "Personne ne s’est présenté avant la clôture : aucun nom écrit n’est juste." : "Pas encore de résultat : les noms écrits se valident une fois le candidat déclaré dans le tableau.") +
+        " Noms écrits : " + cles.map((k) => esc(groupes[k].nom) + " (" + groupes[k].n + ")").join(", ") + ".</p>";
+    }
+    html += '<p class="petit discret">' + (res && res.noms && res.noms.length ? "Gagnant d’après le tableau : " + esc(res.noms.join(", ")) + ". " : "") +
+      "Un nom identique (accents et majuscules ignorés) est reconnu tout seul. Coche aussi ceux qui désignent la même personne avec une autre écriture (faute de frappe, surnom). Chaque nom juste rapporte " + nb(pointsLibreDe(p)) + " points.</p>" +
+      '<div class="defile"><table class="admin-table" data-libres="' + esc(p.id) + '"><thead><tr><th>Nom écrit</th><th class="num">Joueurs</th><th>Bonne réponse</th></tr></thead><tbody>' +
+      cles.map((k) => {
+        const g = groupes[k];
+        const estAuto = auto.indexOf(k) >= 0;
+        return "<tr><td>" + esc(g.nom) + '</td><td class="num">' + g.n + "</td><td>" +
+          (estAuto ? '<span class="marque-resultat">Reconnu automatiquement</span>'
+            : '<label class="case" style="margin:0"><input type="checkbox" data-libre="' + esc(g.nom) + '"' + (valides.indexOf(k) >= 0 ? " checked" : "") + "> Valider</label>") + "</td></tr>";
+      }).join("") + "</tbody></table></div>" +
+      '<p><button type="button" class="bouton" data-action="libres-valider" data-pari="' + esc(p.id) + '">Enregistrer les noms validés</button></p>';
+    return html;
+  }
+
   async function vueResultat(id) {
     const e = S.etat;
     const p = e.paris.find((x) => x.id === id);
@@ -2753,6 +2823,7 @@
       } else {
         html += '<div class="message message-info">Le tableau ne donne pas encore de résultat : ' + esc(conditionResultat(lien)) + ".</div>";
       }
+      if (accepteNomLibre(p) && (p.etat === "clos" || p.etat === "resolu")) html += blocNomsLibres(p, apercu);
       html += '<p><a class="bouton bouton-clair" href="#/admin/candidats">Ouvrir le tableau des candidats</a></p>';
       rendre(html);
       return;
@@ -2820,7 +2891,7 @@
   function conditionResultat(lien) {
     if (lien === "parrainages" || lien === "nb_officiels" || lien === "parrainages_nb" || lien === "boulet_parrainages") return "coche « La liste officielle est publiée » et saisis les parrainages dans le tableau";
     if (lien === "desistement") return "saisis la date de retrait du candidat dans le tableau, ou attends la clôture pour « Personne avant la clôture »";
-    if (lien === "candidature") return "passe le pressenti en « Déclaré » dans le tableau, ou attends la clôture pour « Personne avant la clôture »";
+    if (lien === "candidature") return "donne une date de déclaration au candidat dans le tableau (pressenti ou nouveau candidat), ou attends la clôture pour « Personne avant la clôture »";
     if (lien === "ralliements") return "le résultat se calcule à la clôture, d’après les dates de retrait et les ralliements du tableau";
     if (/_t2$|^elu$/.test(lien)) return "coche « Les résultats du 2nd tour sont définitifs » dans le tableau";
     return "coche « Les résultats du 1er tour sont définitifs » dans le tableau";
@@ -2996,7 +3067,9 @@
     },
     choisir: (el) => {
       const p = pariCourant(el);
-      saisieDe(p).option = el.dataset.option;
+      const s = saisieDe(p);
+      s.option = el.dataset.option;
+      delete s.libre;
       sonCandidat(el.dataset.option);
       rafraichirPari(p);
     },
@@ -3310,6 +3383,19 @@
       await chargerEtat(true);
       notifier("Merci ! Nos 847 partenaires vous remercient chaleureusement.", false, { duree: 5000 });
       vueProfil();
+    },
+    "libres-valider": async (el) => {
+      const noms = Array.from(app.querySelectorAll("[data-libre]")).filter((c) => c.checked).map((c) => c.dataset.libre);
+      el.disabled = true;
+      try {
+        const res = await api("/api/jeu/admin/libres-valider", { method: "POST", body: { pari: el.dataset.pari, noms: noms } });
+        invalider();
+        await chargerEtat(true);
+        notifier(pluriel(noms.length, "nom validé", "noms validés") + "." + (res.recalcules ? " Points recalculés." : ""), false, { succes: true });
+        vueResultat(el.dataset.pari);
+      } finally {
+        el.disabled = false;
+      }
     },
     "tri-candidats": (el) => {
       const col = el.dataset.col;
@@ -3626,6 +3712,20 @@
   // ======================================================================
 
   const SAISIES = {
+    // Nom écrit par le joueur : il remplace le choix fait dans la liste. Pas de redessin, pour garder la saisie.
+    "nom-libre": (el) => {
+      const p = pariCourant(el);
+      const s = saisieDe(p);
+      if (el.value.trim()) {
+        s.libre = el.value;
+        delete s.option;
+        app.querySelectorAll('.bulletins [data-action="choisir"]').forEach((b) => b.setAttribute("aria-checked", "false"));
+      } else {
+        delete s.libre;
+      }
+      const barre = app.querySelector(".action-pari");
+      if (barre) barre.outerHTML = barreAction(p);
+    },
     filtre: (el) => filtrer(el),
     valeur: (el) => {
       const p = pariCourant(el);

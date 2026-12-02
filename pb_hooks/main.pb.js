@@ -394,6 +394,27 @@ routerAdd("POST", "/api/jeu/admin/candidat", (e) => {
 }, $apis.requireAuth("users"));
 
 // Clôture anticipée : maintenant, ou à une date passée (un entartage d'hier, par exemple).
+// Noms écrits par les joueurs (« Le prochain qui se présente ») que l'admin reconnaît comme le bon candidat.
+// Les points sont recalculés si le pari a son résultat.
+routerAdd("POST", "/api/jeu/admin/libres-valider", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const b = e.requestInfo().body || {};
+  const rec = lib.trouver("paris", "id = {:id}", { id: String(b.pari || "") });
+  if (!rec) throw new NotFoundError("Ce pari n’existe pas.");
+  const p = lib.pariDepuisRecord(rec);
+  if (!lib.accepteNomLibre(p)) throw new BadRequestError("Ce pari n’accepte pas de noms écrits par les joueurs.");
+  const noms = (Array.isArray(b.noms) ? b.noms : []).map((x) => String(x).trim().slice(0, 60)).filter(Boolean);
+  const cfg = Object.assign({}, p.config, { libres_valides: noms });
+  rec.set("config", cfg);
+  let n = 0;
+  $app.runInTransaction((tx) => {
+    tx.save(rec);
+    if (p.statut === "resolu") n = lib.recalculerPoints(tx, rec);
+  });
+  return e.json(200, { ok: true, recalcules: n });
+}, $apis.requireAuth("users"));
+
 routerAdd("POST", "/api/jeu/admin/clore", (e) => {
   const lib = require(`${__hooks}/jeu_lib.js`);
   lib.exigerAdmin(e);
