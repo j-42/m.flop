@@ -1470,3 +1470,7 @@ th[aria-sort="ascending"] .tri, th[aria-sort="descending"] .tri { color: var(--e
 .tableau-candidats thead th .tri { font-weight: 600; }
 
 .nom-libre { margin-top: 1rem; }
+
+/* Téléphone : le nom de l'annonceur, sur une ligne, ne doit pas élargir la liste des paris. */
+.liste-paris > li, .pub, .pub-page { min-width: 0; }
+.pub-annonceur { flex: 1 1 auto; min-width: 0; }

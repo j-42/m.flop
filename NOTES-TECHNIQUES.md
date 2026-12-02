@@ -176,7 +176,7 @@ Autres éléments de `main.pb.js` :
 
 ### 8.1 États d'un pari
 
-`etatPari` calcule l'état à partir du statut et des dates : `brouillon`, `a_venir`, `ouvert`, `clos`, `resolu`. Les pronos des autres sont dévoilés à la clôture (`estDevoile`), sauf pour le type `vote`, dévoilé au résultat. Dès qu'un premier prono existe, `verifierModifPari` refuse de changer le type, le coefficient, le barème, les probabilités, ou de retirer une réponse déjà choisie.
+`etatPari` calcule l'état à partir du statut et des dates : `brouillon`, `a_venir`, `ouvert`, `clos`, `resolu`. Les pronos des autres sont dévoilés à la clôture (`estDevoile`), sauf pour le type `vote`, dévoilé au résultat. Dès qu'un premier prono existe, `verifierModifPari` refuse de changer le type ou le lien, ou de retirer une réponse déjà choisie. Un changement du coefficient, du barème, des probabilités ou une nouvelle réponse sur un pari à choix est renvoyé dans `aConfirmer` ; la route `admin/pari` l'applique avec `forcer: true`, puis recalcule les points si le pari est résolu.
 
 ### 8.2 Points
 

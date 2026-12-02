@@ -223,7 +223,7 @@ AGENTS.md, CLAUDE.md  Consignes pour intervenir sur le dépôt
 | Publication refusée | Une probabilité manque, leur total s’écarte trop de 100 %, ou pas assez de réponses. Pour un pari relié : une cote manque dans le tableau |
 | Import des sondages impossible | Le conteneur n’a pas accès à `raw.githubusercontent.com` |
 | Pari relié sans réponses | Enregistrer le tableau ; pour le 2nd tour, saisir d’abord les scores du 1er tour |
-| Modification refusée | Des joueurs ont déjà parié : probabilités, coefficient et barème sont figés |
+| Modification refusée | Des joueurs ont déjà parié : le type et le lien ne changent plus, et une réponse choisie ne peut plus être retirée. Coefficient, barème et probabilités se corrigent après confirmation |
 | Saisie du résultat refusée | Le pari n’est pas encore clos |
 | Architecture non prise en charge au build | Construire pour `linux/amd64`, `linux/arm64` ou `linux/arm/v7` |
 

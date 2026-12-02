@@ -289,7 +289,9 @@ routerAdd("POST", "/api/jeu/admin/pari", (e) => {
     const actuel = lib.pariDepuisRecord(rec);
     const pronosPari = lib.tous("pronos", "pari = {:p}", "", { p: rec.id }).map(lib.pronoDepuisRecord);
     if (pronosPari.length > 0 && actuel.type !== d.type) throw new BadRequestError("Impossible de changer le type : des joueurs ont déjà parié.");
-    lib.verifierModifPari(actuel, d, pronosPari, Date.now());
+    const avertissements = lib.verifierModifPari(actuel, d, pronosPari, Date.now());
+    // Changement qui touche aux points déjà en jeu : l'admin confirme, puis les points sont recalculés.
+    if (avertissements.length && !b.forcer) return e.json(200, { ok: false, aConfirmer: avertissements, nbParieurs: pronosPari.length, resolu: actuel.statut === "resolu" });
     if (actuel.statut === "resolu") d.statut = "resolu";
   } else {
     rec = new Record($app.findCollectionByNameOrId("paris"));

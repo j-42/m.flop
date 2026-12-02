@@ -726,8 +726,11 @@ function memePct(a, b) {
 }
 
 // actuel : le pari enregistré ; nouveau : la version normalisée envoyée par l'admin ; pronos : ceux de ce pari.
+// Renvoie la liste des changements qui touchent aux points déjà en jeu (coefficient, barème, probabilités,
+// nouvelle réponse) : l'admin doit les confirmer. Lève une erreur pour ce qui casserait les paris des joueurs.
 function verifierModifPari(actuel, nouveau, pronos, maintenant) {
-  if (!pronos.length) return;
+  const avertissements = [];
+  if (!pronos.length) return avertissements;
   const avant = {};
   (actuel.options || []).forEach((o) => { avant[o.id] = o; });
   const apres = {};
@@ -743,19 +746,22 @@ function verifierModifPari(actuel, nouveau, pronos, maintenant) {
     });
   });
 
-  // Dès le premier pari posé, ce qui compte pour les points est figé : l'admin, qui joue aussi,
-  // ne peut plus changer les gains d'un pari après avoir vu partir les mises.
-  const deja = "Des joueurs ont déjà parié : ";
-  if (Math.abs(Number(nouveau.coef) - Number(actuel.coef)) > 1e-9) throw erreur(deja + "le coefficient ne peut plus changer.");
+  // Dès le premier pari posé, ce qui compte pour les points ne change qu'avec la confirmation de l'admin,
+  // pour corriger une erreur : les joueurs ont parié sur les gains affichés.
+  if (Math.abs(Number(nouveau.coef) - Number(actuel.coef)) > 1e-9) avertissements.push("le coefficient passe de " + actuel.coef + " à " + nouveau.coef);
   const cfgA = actuel.config || {};
   const cfgN = nouveau.config || {};
-  ["pente", "places", "sens", "lien", "points_fixes", "points_libre", "bonus_pile", "pts_reste", "pts_retrait", "pts_ralliement", "bonus_rallie", "pts_place", "pts_present", "pts_pct", "pente_pct"].forEach((k) => {
+  if ((cfgA.lien || "") !== (cfgN.lien || "")) throw erreur("Des joueurs ont déjà parié : le lien avec le tableau des candidats ne peut plus changer.");
+  const NOMS_BAREME = { pente: "les points perdus par écart", places: "le nombre de places", sens: "le sens du classement", points_fixes: "les points d'une bonne réponse", points_libre: "les points d'un nom ajouté",
+    bonus_pile: "le bonus du nombre tout pile", pts_reste: "les points de « reste »", pts_retrait: "les points d'un retrait", pts_ralliement: "les points d'un ralliement", bonus_rallie: "le bonus du bon rallié",
+    pts_place: "les points d'un nom bien placé", pts_present: "les points d'un nom mal placé", pts_pct: "les points d'un score exact", pente_pct: "les points perdus par point d'écart" };
+  Object.keys(NOMS_BAREME).forEach((k) => {
     if (cfgA[k] === undefined && cfgN[k] === undefined) return;
-    if (String(cfgA[k]) !== String(cfgN[k])) throw erreur(deja + "le barème ne peut plus changer.");
+    if (String(cfgA[k]) !== String(cfgN[k])) avertissements.push(NOMS_BAREME[k] + " : " + (cfgA[k] === undefined ? "par défaut" : cfgA[k]) + " → " + (cfgN[k] === undefined ? "par défaut" : cfgN[k]));
   });
   (nouveau.options || []).forEach((o) => {
     const a = avant[o.id];
-    if (a && !memePct(a.pct, o.pct)) throw erreur(deja + "la probabilité de « " + o.label + " » ne peut plus changer.");
+    if (a && !memePct(a.pct, o.pct)) avertissements.push("la probabilité de « " + o.label + " » passe de " + a.pct + " % à " + o.pct + " %");
   });
 
   const clos = maintenant >= dateMs(actuel.cloture);
@@ -765,15 +771,16 @@ function verifierModifPari(actuel, nouveau, pronos, maintenant) {
   const ajoutPossible = !clos && (actuel.type === "oui_non" || actuel.type === "vote" || !!(lienActuel && lienActuel.ajoutsOuverts));
   (nouveau.options || []).forEach((o) => {
     if (avant[o.id]) return;
-    if (!ajoutPossible) throw erreur(deja + "on ne peut plus ajouter de réponse à ce pari (« " + o.label + " »).");
+    if (!ajoutPossible) avertissements.push("nouvelle réponse « " + o.label + " »");
   });
 
-  if (!clos) return;
-  // Après la clôture, les pronos sont dévoilés : le pari ne peut pas être rouvert, ni sa liste changer.
-  if (dateMs(nouveau.cloture) > maintenant) throw erreur("Ce pari est clos et les pronos ont été dévoilés : il ne peut pas être rouvert.");
+  if (!clos) return avertissements;
+  // Après la clôture, les pronos sont dévoilés : la date ne se repousse que par « Rouvrir le pari ».
+  if (dateMs(nouveau.cloture) > maintenant) throw erreur("Ce pari est clos : pour le rouvrir, utilise le bloc « Rouvrir le pari » plus bas.");
   (actuel.options || []).forEach((o) => {
     if (!apres[o.id]) throw erreur("Ce pari est clos : la réponse « " + o.label + " » ne peut plus être retirée.");
   });
+  return avertissements;
 }
 
 // ---------- Statistiques dévoilées à la clôture ----------

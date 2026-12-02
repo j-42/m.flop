@@ -1889,9 +1889,8 @@
     const cfg = ed.config || {};
     const choixSelect = (champ, valeurs, actuel) => '<select data-ed="' + champ + '" data-cle="ed-' + champ + '">' + Object.keys(valeurs).map((k) => '<option value="' + k + '"' + (k === actuel ? " selected" : "") + ">" + esc(valeurs[k]) + "</option>").join("") + "</select>";
     let html = '<a class="retour" href="#/admin/paris">' + ICONES.retour + "Tous les paris</a><h1>" + (ed.id ? "Modifier le pari" : "Nouveau pari") + "</h1>";
-    if (ed.nbParieurs) html += '<div class="message message-info">' + pluriel(ed.nbParieurs, "joueur a", "joueurs ont") + " déjà parié : le type, le coefficient, le barème et les probabilités ne peuvent plus changer." +
-      (ed.type === "oui_non" || ed.type === "vote" ? " Tu peux encore ajouter des noms tant que le pari est ouvert." : " Tu ne peux plus ajouter de réponse.") +
-      " Le titre, la description et les libellés restent modifiables.</div>";
+    if (ed.nbParieurs) html += '<div class="message message-info">' + pluriel(ed.nbParieurs, "joueur a", "joueurs ont") + " déjà parié : le type et le lien avec le tableau ne peuvent plus changer, et une réponse choisie par un joueur ne peut plus être retirée. " +
+      "Tu peux encore corriger le coefficient, le barème et les probabilités : une confirmation est demandée, car les joueurs ont parié sur les gains affichés. Si le pari a son résultat, les points de tous sont recalculés.</div>";
     const lien = cfg.lien || "";
     html += '<fieldset><legend>Le pari</legend>' +
       '<label class="champ"><span>Relié au tableau des candidats</span>' +
@@ -2137,19 +2136,19 @@
     };
     let html = "<fieldset><legend>Réponses possibles (" + ed.options.length + ")</legend>" +
       '<p class="discret petit">' + esc(explications[lien] || "") + " La liste se remet à jour à chaque enregistrement. Les cotes se saisissent ici : probabilité de 1 à 99 %, environ 100 % au total." +
-      (fige ? " Des joueurs ont parié : les cotes sont figées." : "") + "</p>";
+      (fige ? " Des joueurs ont parié : une correction des cotes demande une confirmation." : "") + "</p>";
     if (!ed.options.length) {
       html += '<p class="discret">Les réponses apparaîtront à l’enregistrement.</p>';
     } else {
       const total = Math.round(ed.options.reduce((t, o) => t + (Number(String(o.pct).replace(",", ".")) || 0), 0) * 10) / 10;
       html += '<p class="petit">Total des cotes : <strong id="total-cotes">' + pctTxt(total) + "</strong></p>" +
         '<div class="defile"><table class="admin-table"><thead><tr><th>Réponse</th><th>Probabilité</th><th>Gain</th></tr></thead><tbody>' +
-        ed.options.map((o, i) => "<tr><td>" + esc(o.label) + '</td><td class="pct"><input type="number" min="1" max="99" step="0.5" value="' + esc(o.pct === null || o.pct === undefined ? "" : o.pct) + '" data-edopt="pct" data-i="' + i + '" data-cle="opt-p-' + i + '" aria-label="Probabilité de ' + esc(o.label) + '"' + (fige ? " disabled" : "") + "></td>" +
+        ed.options.map((o, i) => "<tr><td>" + esc(o.label) + '</td><td class="pct"><input type="number" min="1" max="99" step="0.5" value="' + esc(o.pct === null || o.pct === undefined ? "" : o.pct) + '" data-edopt="pct" data-i="' + i + '" data-cle="opt-p-' + i + '" aria-label="Probabilité de ' + esc(o.label) + '"></td>' +
           '<td><span class="gain-apercu" id="apercu-' + i + '">' + apercuGain(ed, o.pct) + "</span></td></tr>").join("") +
         "</tbody></table></div>";
     }
     if (lien === "candidature" || lien === "entartage") {
-      html += '<label class="champ" style="max-width:20rem;margin-top:1rem"><span>Cote d’un nom ajouté en cours de pari</span><input type="number" min="1" max="99" step="0.5" value="' + esc(ed.config.pct_ajout === undefined ? 5 : ed.config.pct_ajout) + '" data-edcfg="pct_ajout"' + (fige ? " disabled" : "") + "><small>Après le premier pari, les cotes sont figées : un nouveau nom reçoit cette cote.</small></label>";
+      html += '<label class="champ" style="max-width:20rem;margin-top:1rem"><span>Cote d’un nom ajouté en cours de pari</span><input type="number" min="1" max="99" step="0.5" value="' + esc(ed.config.pct_ajout === undefined ? 5 : ed.config.pct_ajout) + '" data-edcfg="pct_ajout"><small>Un nom ajouté après le premier pari reçoit cette cote.</small></label>';
     }
     return html + "</fieldset>";
   }
@@ -2165,11 +2164,11 @@
     };
     let html = "<fieldset><legend>Points et réponses possibles</legend>" +
       '<p class="discret petit">Pas de cote : aucun sondage ne porte sur ces événements. Chaque bonne réponse rapporte le même nombre de points.</p>' +
-      '<label class="champ" style="max-width:20rem"><span>Points d’une bonne réponse</span><input type="number" min="1" max="300" step="1" value="' + esc(ed.config.points_fixes === undefined ? 100 : ed.config.points_fixes) + '" data-edcfg="points_fixes"' + (fige ? " disabled" : "") + ">" +
-      (fige ? "<small>Des joueurs ont parié : les points sont figés.</small>" : "") + "</label>" +
+      '<label class="champ" style="max-width:20rem"><span>Points d’une bonne réponse</span><input type="number" min="1" max="300" step="1" value="' + esc(ed.config.points_fixes === undefined ? 100 : ed.config.points_fixes) + '" data-edcfg="points_fixes">' +
+      (fige ? "<small>Des joueurs ont parié : une correction demande une confirmation.</small>" : "") + "</label>" +
       (lien === "candidature"
         ? '<label class="champ" style="max-width:20rem"><span>Points d’un nom ajouté par le joueur</span><input type="number" min="1" max="600" step="1" value="' +
-          esc(ed.config.points_libre === undefined ? 2 * (ed.config.points_fixes === undefined ? 100 : Number(ed.config.points_fixes)) : ed.config.points_libre) + '" data-edcfg="points_libre"' + (fige ? " disabled" : "") + ">" +
+          esc(ed.config.points_libre === undefined ? 2 * (ed.config.points_fixes === undefined ? 100 : Number(ed.config.points_fixes)) : ed.config.points_libre) + '" data-edcfg="points_libre">' +
           "<small>Le joueur peut écrire un nom absent de la liste ; s’il se présente le premier, cette réponse rapporte ces points. Par défaut : le double d’une bonne réponse.</small></label>"
         : "") +
       '<p class="discret petit">' + esc(explications[lien] || "") + " La liste se remet à jour à chaque enregistrement.</p>";
@@ -3228,7 +3227,15 @@
       el.disabled = true;
       try {
         const ed = S.edition;
-        const res = await api("/api/jeu/admin/pari", { method: "POST", body: ed });
+        let res = await api("/api/jeu/admin/pari", { method: "POST", body: ed });
+        // Correction de ce qui compte pour les points alors que des joueurs ont parié : confirmation, puis recalcul.
+        if (res.aConfirmer) {
+          const ok = confirm(pluriel(res.nbParieurs, "joueur a", "joueurs ont") + " déjà parié sur les gains affichés. Tu modifies :\n\n- " + res.aConfirmer.join("\n- ") +
+            "\n\n" + (res.resolu ? "Le pari a son résultat : les points de tous les joueurs seront recalculés." : "Les gains changent pour tous les joueurs, y compris ceux qui ont déjà parié.") +
+            "\n\nEnregistrer quand même ?");
+          if (!ok) { el.disabled = false; notifier("Rien n’a été enregistré."); return; }
+          res = await api("/api/jeu/admin/pari", { method: "POST", body: Object.assign({}, ed, { forcer: true }) });
+        }
         notifier(ed.statut === "publie" ? "Pari enregistré et publié." : "Pari enregistré.");
         S.edition = null;
         await chargerEtat(true);

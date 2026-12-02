@@ -59,15 +59,17 @@ Un pari passe par six états. L'état se calcule à partir du statut enregistré
 
 Un pari clos ne peut pas être rouvert : les pronos de tout le monde ont été dévoilés, chacun pourrait corriger le sien.
 
-### Ce qui se fige au premier pari
+### Ce qui change après le premier pari
 
-Dès qu'un premier joueur a parié, plusieurs choses ne peuvent plus changer :
+Dès qu'un premier joueur a parié :
 
-- le type du pari, son coefficient et son barème, y compris les points fixes des paris sans cote ;
-- les probabilités de chaque réponse ;
-- les réponses choisies par au moins un joueur, qui ne peuvent plus être retirées.
+- le type du pari et son lien avec le tableau des candidats ne peuvent plus changer ;
+- une réponse choisie par au moins un joueur ne peut plus être retirée ;
+- le coefficient, le barème (y compris les points fixes et les points d'un nom ajouté) et les probabilités restent modifiables pour corriger une erreur, mais l'enregistrement demande une confirmation qui liste les changements. Les joueurs ont parié sur les gains affichés : les nouveaux gains s'appliquent à tous, y compris à ceux qui ont déjà parié. Si le pari a son résultat, les points de tous sont recalculés.
 
-Le titre, la description et les libellés restent modifiables. On peut encore ajouter des réponses à un pari ouvert de type oui ou non, à « Mon vote », au prochain qui se présente et au prochain entarté. Les autres paris à choix ne peuvent plus recevoir de nouvelle réponse, parce que leurs probabilités doivent faire 100 % ensemble.
+Le titre, la description et les libellés restent modifiables sans confirmation. Une nouvelle réponse s'ajoute librement à un pari ouvert de type oui ou non, à « Mon vote », au prochain qui se présente et au prochain entarté ; sur les autres paris à choix, elle demande la même confirmation, et les probabilités doivent toujours faire environ 100 % ensemble.
+
+Les cotes d'un pari relié au tableau sont figées au premier pari : elles ne suivent plus le tableau.
 
 ## Créer et publier un pari
 
@@ -197,7 +199,7 @@ Dans la page **Modifier** d'un pari clos ou résolu, le bloc **Rouvrir le pari**
 
 - Le résultat et les points du pari sont retirés ; le classement, les duels et les trophées sont recalculés.
 - Chaque joueur retrouve sa dernière réponse, même donnée après la clôture fautive : le retour arrière des réponses est annulé.
-- Les cotes restent figées.
+- Les cotes ne changent pas.
 - Pendant la clôture, les paris de tout le monde étaient visibles : les joueurs ont pu les voir avant de modifier les leurs.
 - Pour un pari relié au tableau (désistement, candidature, scrutin), le tableau décide toujours du résultat : si la donnée qui l'a clos ou résolu est toujours dans le tableau, corrige d'abord le tableau, sinon le pari sera résolu de nouveau à sa clôture avec ce même résultat.
 
