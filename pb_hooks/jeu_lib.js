@@ -2234,13 +2234,25 @@ function candidatDepuisRecord(c) {
 
 // Les pubs des guildes : une liste d'images, chacune avec l'adresse publique de son fichier.
 // guilde : ne garder que les pubs de cette guilde (celle du joueur).
+// Réglages d'une pub : lien facultatif, adresse et bouton affichés ou non (non par défaut), texte du bouton.
+function infosPub(brut) {
+  const i = brut || {};
+  return {
+    lien: typeof i.lien === "string" ? i.lien : "",
+    adresse: i.adresse === true,
+    bouton: i.bouton === true,
+    texte: typeof i.texte === "string" && i.texte.trim() ? i.texte.trim() : "En savoir plus",
+  };
+}
+
 function pubsDesGuildes(app, guilde) {
   const pubs = [];
   app.findRecordsByFilter("guildes", "id != ''", "ordre", 0, 0).forEach((g) => {
     if (guilde && g.id !== guilde) return;
+    const infos = lireJSON(g, "pubs_infos", {}) || {};
     (g.get("pubs") || []).forEach((f) => {
       const nom = String(f);
-      if (nom) pubs.push({ guilde: g.id, nom: g.getString("nom"), fichier: nom, url: "/api/files/guildes/" + g.id + "/" + encodeURIComponent(nom) });
+      if (nom) pubs.push(Object.assign({ guilde: g.id, nom: g.getString("nom"), fichier: nom, url: "/api/files/guildes/" + g.id + "/" + encodeURIComponent(nom) }, infosPub(infos[nom])));
     });
   });
   return pubs;
@@ -2297,7 +2309,7 @@ module.exports = {
   trouver, tous, exigerAdmin, stable, recalculerPoints,
   guildeDepuisRecord, candidatDepuisRecord, duelDepuisRecord,
   NOMS_TYPES, LIENS, nombreOuNull, ajusterSomme, cotesPremierTour, cotesSecondTour, moyennesSondages, rapprocher, slug,
-  ETAPE_DES_LIENS, controlesTableau, MEDIAS, EXTENSIONS_MEDIAS, lireMedias, recordMedia, effacerPronosDuPari, lireIgnores, ecrireIgnores, ajouterIgnore,
+  ETAPE_DES_LIENS, controlesTableau, MEDIAS, EXTENSIONS_MEDIAS, lireMedias, recordMedia, infosPub, effacerPronosDuPari, lireIgnores, ecrireIgnores, ajouterIgnore,
   importerCandidats, calculerCotesParrainages, derniereCandidature, coteParrainages,
   renommerDansParis, etatTableau, lireScrutin, ecrireScrutin, donneesCandidat, contexteTableau, optionsReliees, synchroniserParis, cotesAffichees, importerSondages,
   debutJourParis, aujourdhuiParis, lireJour, enLiceA, pressentiA, premierEvenement, pointsProximite,

@@ -1,6 +1,6 @@
 # Notes techniques de Monsieur Flop
 
-État au 29 novembre 2026. Ce document décrit l'architecture et les règles de fonctionnement du code. Le déploiement et la personnalisation sont dans le [README](README.md). Le fonctionnement vu de l'administrateur est dans le [guide d'administration](guide-admin.md).
+État au 2 décembre 2026. Ce document décrit l'architecture et les règles de fonctionnement du code. Le déploiement et la personnalisation sont dans le [README](README.md). Le fonctionnement vu de l'administrateur est dans le [guide d'administration](guide-admin.md).
 
 ## 1. Objet
 
@@ -35,7 +35,7 @@ pb_public/
   style.css             Styles, thème clair et sombre
   config.js             Réglages modifiables sans toucher au code (nom, sous-titre, grades, calendrier)
   guide-admin.md        Copie du guide d'administration, affichée dans l'onglet Guide
-_perso/                 Archive personnelle, non utilisée par l'application ni copiée dans l'image
+_custom_media/           Archive personnelle, non utilisée par l'application ni copiée dans l'image
 tests/                  Scénario de test des routes
 guide-admin.md          Guide d'administration (identique à pb_public/guide-admin.md)
 ```
@@ -57,8 +57,8 @@ Toutes les règles d'accès des collections sont fermées (`null`) : rien n'est 
 
 | Collection | Champs principaux | Notes |
 |---|---|---|
-| `users` (auth) | `pseudo` (unique, insensible à la casse), `guilde` (relation), `role` (`joueur` ou `admin`) | Le premier inscrit devient `admin` |
-| `guildes` | `nom`, `couleur`, `ordre`, `pubs` (fichiers, 30 au plus, 5 Mo, PNG, JPEG, GIF, WebP) | |
+| `users` (auth) | `pseudo` (unique, insensible à la casse), `guilde` (relation), `role` (`joueur` ou `admin`), `pubs_generales` (booléen) | Le premier inscrit devient `admin`. `pubs_generales` faux (défaut) : pubs de sa guilde ; vrai : pubs de toutes les guildes |
+| `guildes` | `nom`, `couleur`, `ordre`, `pubs` (fichiers, 30 au plus, 5 Mo, PNG, JPEG, GIF, WebP), `pubs_infos` (JSON) | `pubs_infos` : réglages de chaque pub, par nom de fichier : `{ lien, adresse, bouton, texte }` ; adresse et bouton masqués par défaut (`infosPub`) |
 | `candidats` | `nom`, `parti`, `statut`, `donnees` (JSON) | Statuts : `pressenti`, `declare`, `officiel`, `non_retenu`, `retire` |
 | `paris` | `titre`, `description`, `type`, `phase`, `ouverture`, `cloture`, `coef`, `options` (JSON), `config` (JSON), `statut`, `resultat` (JSON), `resolu_le` | Statuts : `brouillon`, `publie`, `resolu` |
 | `pronos` | `joueur`, `pari`, `reponse` (JSON), `points`, `modifs`, `parie_le` | Unique par (joueur, pari) |
@@ -132,6 +132,7 @@ Toutes les routes sont dans `main.pb.js`. Les routes joueur exigent un compte co
 | `GET /api/jeu/etat` | Tout l'état du jeu pour le joueur connecté : paris (brouillons pour l'admin seulement), son prono, les pronos des autres une fois dévoilés, candidats, guildes, joueurs, pubs de sa guilde, heure du serveur |
 | `POST /api/jeu/parier`, `POST /api/jeu/retirer` | Poser, modifier ou retirer son pari tant que le pari est ouvert |
 | `POST /api/jeu/pseudo` | Changer de pseudo |
+| `POST /api/jeu/preferences-pubs` | `{ generales }` : préférence publicitaire du joueur |
 | `POST /api/jeu/duel` | Lancer un duel sur un pari |
 | `GET /api/jeu/classement` | Classement, évolution, duels, trophées |
 | `GET /api/jeu/medias` | Public : adresses de l'image d'accueil, de la musique, des sons « Valider » et des sons par bord |
@@ -147,7 +148,8 @@ Toutes les routes sont dans `main.pb.js`. Les routes joueur exigent un compte co
 | `POST admin/synchroniser` | Lance la synchronisation des paris reliés |
 | `POST admin/import-candidats`, `admin/import-sondages`, `admin/cotes-parrainages` | Imports et calcul des cotes des parrainages (8.7) |
 | `POST admin/import-ignores-vider` | Vide la liste `import_ignores` |
-| `GET admin/guildes`, `POST admin/guilde-maj`, `admin/guilde-pub`, `admin/guilde-pub-supprimer` | Guildes (nom, couleur) et fausses pubs |
+| `GET admin/guildes`, `POST admin/guilde-maj`, `admin/guilde-pub`, `admin/guilde-pub-supprimer`, `admin/guilde-pub-infos` | Guildes (nom, couleur), fausses pubs et leurs réglages |
+| `POST admin/guilde-ajouter`, `admin/guilde-supprimer` | Créer une guilde ; en supprimer une (`vers` : la guilde qui accueille ses joueurs, obligatoire s'il y en a) |
 | `POST admin/guilde` | Changer la guilde d'un joueur |
 | `GET admin/medias`, `POST admin/media-ajouter` (multipart : `cle`, `fichiers`), `admin/media-supprimer` | Médias, par emplacement |
 | `GET admin/invitations`, `POST admin/invitation`, `admin/invitation-supprimer` | Codes d'invitation |
@@ -245,7 +247,8 @@ Un seul fichier, découpé en sections commentées : outils, volumes et sons, na
 - Affichage par chaînes HTML passées à `rendre(html)`. Tout texte venant des données passe par `esc()`.
 - Événements par délégation sur le document : `data-action` → objet `ACTIONS` (clics), `data-input` → objet `SAISIES` (saisies sans tout redessiner), `data-form` → formulaires. Les cellules du tableau des candidats portent `data-tab`.
 - Dates saisies au format jj/mm/aaaa et hh:mm sur 24 heures, avec un calendrier maison. Le champ natif `datetime-local` n'est pas utilisé, car il suit la langue du navigateur.
-- Fausses pubs : une seule par page joueur, tirée au hasard parmi les pubs de la guilde, conservée tant que la route ne change pas (`pubDeLaPage`, `placerPub`). Aucune pub dans l'administration.
+- Fausses pubs : `GET /api/jeu/etat` envoie les pubs que le joueur peut voir selon sa préférence. Une seule par page joueur, tirée au hasard, conservée tant que la route ne change pas (`pubDeLaPage`, `placerPub`), affichée par `cartePub` façon régie publicitaire. La raison « Pourquoi je vois cette pub ? » (`raisonPub`) est tirée des données du joueur, à partir de 3 pronostics. La bulle s'ouvre d'elle-même au plus une fois tous les 3,5 jours (date dans `localStorage`, clé `flop-pub-bulle-<id>`) et une page sur trois. Aucune pub dans l'administration.
+- Messages : `notifier(message, erreur, { succes, duree })` affiche le bandeau en haut de l'écran ; `boiteDialogue({ titre, html, boutons, lire })` affiche une boîte de dialogue et renvoie le bouton choisi.
 - Médias : au démarrage, `chargerSons` lit `GET /api/jeu/medias` et remplit l'objet `Banque` (image d'accueil, musique, sons « Valider », sons par bord). L'image d'accueil est ajoutée sur place dès réception (`majAffiche`). Après un changement dans l'onglet Médias, `Banque` est rechargé et la musique en cours est remplacée.
 - Sons : bruitages générés par Web Audio quand aucun fichier n'est disponible ; fichier du bord du candidat au choix d'un candidat ; fichier « Valider » à la validation ; musique en boucle. Les volumes de la musique et des bruitages sont réglés par chaque joueur et mémorisés dans le navigateur.
 

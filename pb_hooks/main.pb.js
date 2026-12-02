@@ -131,13 +131,14 @@ routerAdd("GET", "/api/jeu/etat", (e) => {
 
   const monEmail = e.auth.getString("email");
   return e.json(200, {
-    moi: Object.assign({}, moi, { email: monEmail }),
+    moi: Object.assign({}, moi, { email: monEmail, pubsGenerales: e.auth.getBool("pubs_generales") }),
     guildes: guildes,
     joueurs: joueurs.map((j) => ({ id: j.id, pseudo: j.pseudo, guilde: j.guilde })),
     candidats: candidats,
     paris: paris,
     // Chaque joueur ne voit que les pubs de sa propre guilde.
-    pubs: lib.pubsDesGuildes($app, moi.guilde),
+    // Préférence « pubs personnalisées » (par défaut) : les pubs de sa guilde ; sinon celles de toutes les guildes.
+    pubs: e.auth.getBool("pubs_generales") ? lib.pubsDesGuildes($app) : lib.pubsDesGuildes($app, moi.guilde),
     serveur: new Date().toISOString(),
   });
 }, $apis.requireAuth("users"));
@@ -214,6 +215,15 @@ routerAdd("POST", "/api/jeu/pseudo", (e) => {
     throw new BadRequestError(DEJA_PRIS);
   }
   return e.json(200, { ok: true, pseudo: pseudo });
+}, $apis.requireAuth("users"));
+
+// ---------- Joueur connecté : préférences publicitaires ----------
+routerAdd("POST", "/api/jeu/preferences-pubs", (e) => {
+  const b = e.requestInfo().body || {};
+  const u = $app.findRecordById("users", e.auth.id);
+  u.set("pubs_generales", b.generales === true);
+  $app.save(u);
+  return e.json(200, { ok: true, pubsGenerales: b.generales === true });
 }, $apis.requireAuth("users"));
 
 // ---------- Joueur connecté : lancer un duel ----------
@@ -454,6 +464,69 @@ routerAdd("POST", "/api/jeu/admin/guilde-maj", (e) => {
   return e.json(200, { ok: true });
 }, $apis.requireAuth("users"));
 
+routerAdd("POST", "/api/jeu/admin/guilde-ajouter", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const b = e.requestInfo().body || {};
+  const nom = String(b.nom || "").trim().replace(/\s+/g, " ");
+  if (!nom) throw new BadRequestError("Le nom de la guilde est obligatoire.");
+  const couleur = String(b.couleur || "").trim();
+  if (couleur && !/^#[0-9a-fA-F]{6}$/.test(couleur)) throw new BadRequestError("La couleur doit être au format #RRVVBB.");
+  const existantes = lib.tous("guildes", "", "ordre");
+  if (existantes.some((g) => g.getString("nom").toLowerCase() === nom.toLowerCase())) throw new BadRequestError("Une guilde porte déjà ce nom.");
+  const g = new Record($app.findCollectionByNameOrId("guildes"));
+  g.set("nom", nom.slice(0, 80));
+  g.set("couleur", couleur || "#5A6A85");
+  g.set("ordre", existantes.reduce((m, x) => Math.max(m, x.getInt("ordre")), 0) + 1);
+  $app.save(g);
+  return e.json(200, { ok: true, id: g.id });
+}, $apis.requireAuth("users"));
+
+// Réglages d'une pub : lien facultatif (http ou https), adresse et bouton affichés ou non, texte du bouton.
+routerAdd("POST", "/api/jeu/admin/guilde-pub-infos", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const b = e.requestInfo().body || {};
+  const g = lib.trouver("guildes", "id = {:id}", { id: String(b.id || "") });
+  if (!g) throw new NotFoundError("Cette guilde n’existe pas.");
+  const fichier = String(b.fichier || "");
+  if ((g.get("pubs") || []).map(String).indexOf(fichier) < 0) throw new NotFoundError("Cette pub n’existe pas.");
+  const lien = String(b.lien || "").trim();
+  if (lien && (!/^https?:\/\/[^\s]+\.[^\s]+$/i.test(lien) || lien.length > 500)) throw new BadRequestError("Le lien doit commencer par https:// ou http://, sans espace.");
+  const texte = String(b.texte || "").trim().slice(0, 40);
+  const infos = lib.lireJSON(g, "pubs_infos", {}) || {};
+  infos[fichier] = { lien: lien, adresse: b.adresse === true, bouton: b.bouton === true, texte: texte || "En savoir plus" };
+  g.set("pubs_infos", infos);
+  $app.save(g);
+  return e.json(200, { ok: true });
+}, $apis.requireAuth("users"));
+
+// Suppression d'une guilde : ses joueurs passent dans la guilde « vers », avec leurs points et leurs paris.
+// Ses pubs sont supprimées avec elle.
+routerAdd("POST", "/api/jeu/admin/guilde-supprimer", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const b = e.requestInfo().body || {};
+  const g = lib.trouver("guildes", "id = {:id}", { id: String(b.id || "") });
+  if (!g) throw new NotFoundError("Cette guilde n’existe pas.");
+  if ($app.countRecords("guildes") <= 1) throw new BadRequestError("Il faut garder au moins une guilde.");
+  const membres = lib.tous("users", "guilde = {:g}", "", { g: g.id });
+  let vers = null;
+  if (membres.length) {
+    vers = lib.trouver("guildes", "id = {:id}", { id: String(b.vers || "") });
+    if (!vers || vers.id === g.id) throw new BadRequestError("Choisis la guilde qui accueille ses " + membres.length + " joueurs.");
+  }
+  $app.runInTransaction((tx) => {
+    membres.forEach((u) => {
+      const r = tx.findRecordById("users", u.id);
+      r.set("guilde", vers.id);
+      tx.save(r);
+    });
+    tx.delete(tx.findRecordById("guildes", g.id));
+  });
+  return e.json(200, { ok: true, transferes: membres.length });
+}, $apis.requireAuth("users"));
+
 // Ajout d'images ou de GIF : formulaire multipart, champ « fichiers ».
 routerAdd("POST", "/api/jeu/admin/guilde-pub", (e) => {
   const lib = require(`${__hooks}/jeu_lib.js`);
@@ -479,7 +552,11 @@ routerAdd("POST", "/api/jeu/admin/guilde-pub-supprimer", (e) => {
   const b = e.requestInfo().body || {};
   const g = lib.trouver("guildes", "id = {:id}", { id: String(b.id || "") });
   if (!g) throw new NotFoundError("Cette guilde n’existe pas.");
-  g.set("pubs-", [String(b.fichier || "")]);
+  const fichier = String(b.fichier || "");
+  const infos = lib.lireJSON(g, "pubs_infos", {}) || {};
+  delete infos[fichier];
+  g.set("pubs-", [fichier]);
+  g.set("pubs_infos", infos);
   $app.save(g);
   return e.json(200, { ok: true });
 }, $apis.requireAuth("users"));

@@ -18,7 +18,7 @@ Monsieur Flop est un jeu de pronostics sur la présidentielle 2027, construit su
 - Toute règle de calcul modifiée se répercute dans la page Règles (`app.js`), le guide d'administration (deux copies identiques : `guide-admin.md` et `pb_public/guide-admin.md`) et le README si besoin.
 - Fichiers en UTF-8, fins de ligne LF. Code, commentaires et interface en français ; libellés explicites et factuels.
 - Aucune ressource externe dans l'interface : la politique de sécurité du contenu l'interdit.
-- Le dossier `_perso/` est une archive personnelle : l'application ne l'utilise pas et il n'est pas copié dans l'image. Ne pas le modifier sans demande. Image d'accueil, musique, sons et pubs sont gardés dans PocketBase et gérés depuis l'administration (collections `medias` et `guildes`).
+- Le dossier `_custom_media/` est une archive personnelle : l'application ne l'utilise pas et il n'est pas copié dans l'image. Ne pas le modifier sans demande. Image d'accueil, musique, sons et pubs sont gardés dans PocketBase et gérés depuis l'administration (collections `medias` et `guildes`).
 
 ## Vérifier
 

@@ -2,7 +2,7 @@
 
 ## scenario_api.py
 
-Vérifie de bout en bout les routes principales : comptes et invitations, droits d'accès, création d'un pari, pari d'un joueur, clôture anticipée, résultat et points, nettoyage (effacement, remise à zéro, suppression), lecture, enregistrement et contrôles du tableau des candidats, liste des médias.
+Vérifie de bout en bout les routes principales : comptes et invitations, droits d'accès, création d'un pari, pari d'un joueur, clôture anticipée, résultat et points, nettoyage (effacement, remise à zéro, suppression), lecture, enregistrement et contrôles du tableau des candidats, liste des médias, préférence publicitaire, création et suppression de guildes.
 
 Le script ne tourne que sur une base vide : il s'arrête si un compte existe déjà. Il crée ses propres comptes de test.
 

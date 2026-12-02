@@ -17,9 +17,9 @@ Le tableau de bord `/_/` montre tous les pronos, y compris ceux des paris encore
 
 | Onglet | Contenu |
 |---|---|
-| Paris | La liste de tous les paris, avec leur état. Boutons Modifier, Clore et Résultat. Création d'un nouveau pari |
+| Paris | La liste de tous les paris, avec leur état, triable par colonne (un clic sur l'en-tête trie, un second inverse). Boutons Modifier, Clore et Résultat. Création d'un nouveau pari |
 | Candidats | Le tableau unique des candidats : statuts, dates de déclaration et de retrait, ralliements, parrainages, sondages et résultats des deux tours. Les cases d'avancement du scrutin. Les contrôles. Les imports |
-| Guildes | Nom et couleur de chaque guilde, et ses fausses pubs |
+| Guildes | Création et suppression des guildes, nom et couleur, fausses pubs et leurs réglages |
 | Médias | Image d'accueil, musique de fond, son « Valider mon pari » et sons des bords politiques |
 | Invitations | Les codes d'invitation, à usage unique ou de groupe |
 | Joueurs | La liste des joueurs, leur guilde et leur rôle |
@@ -281,9 +281,36 @@ Le coefficient du pari multiplie le total. Le vainqueur d'un duel reçoit 20 poi
 
 ## Guildes et fausses pubs
 
-Dans l'onglet **Guildes**, chaque guilde a un nom, une couleur et jusqu'à 30 images : PNG, JPEG, WebP ou GIF animé, de 5 Mo au plus chacune. Une seule pub s'affiche par page, sur toutes les pages des joueurs : accueil, page d'un pari, classement, calendrier, règles, profil. Pas sur l'administration, et pas de fenêtre surgissante. Sur l'accueil, elle se place dans la liste des paris, après le 3e ; ailleurs, avant le premier intertitre, ou en bas de la page. Elle est tirée au hasard parmi les pubs de la guilde du joueur, reste la même tant qu'il ne change pas de page, et change à chaque nouvelle page quand la guilde en a plusieurs.
+### Guildes
 
-Chaque joueur ne voit que les pubs de sa propre guilde, tirées au hasard. Une guilde sans pub n'en affiche aucune. Le changement de guilde d'un joueur se fait dans l'onglet **Joueurs**.
+La carte **Nouvelle guilde**, en haut de l'onglet **Guildes**, crée une guilde avec un nom et une couleur. Le nom doit être unique. Chaque guilde a un bouton **Supprimer la guilde**, tant qu'il en reste au moins une autre. Si des joueurs en font partie, une fenêtre demande quelle guilde les accueille : leurs points, leurs paris et leurs duels sont gardés. Les pubs de la guilde supprimée sont supprimées avec elle. Le changement de guilde d'un seul joueur se fait dans l'onglet **Joueurs**.
+
+### Pubs
+
+Chaque guilde a jusqu'à 30 images : PNG, JPEG, WebP ou GIF animé, de 5 Mo au plus chacune. Chaque pub a ses réglages :
+
+| Réglage | Effet |
+|---|---|
+| Lien (facultatif) | Adresse ouverte dans un nouvel onglet au clic sur l'image ou le bouton |
+| Afficher l'adresse | Affiche le nom du site du lien. Sans lien : une adresse inventée à partir du nom de la guilde |
+| Afficher le bouton | Affiche un bouton bleu. Sans lien, il affiche un message humoristique |
+| Texte du bouton | « En savoir plus » par défaut |
+
+Par défaut : pas de lien, ni adresse ni bouton.
+
+Une pub s'affiche comme celle d'une régie publicitaire : mention « Sponsorisé », nom de la guilde suivi de « Partenaire officiel », un bouton **i** et une croix. La croix ne masque rien : elle affiche un message du type « Merci pour votre retour. Vous verrez davantage de publicités comme celle-ci. »
+
+Le bouton **i** ouvre « Pourquoi je vois cette pub ? » : une fausse raison, tirée au hasard dans les vraies données du joueur (un candidat sur lequel il a parié, son nombre de pronostics, ses changements d'avis, son rang, le jour de sa connexion), plus une raison absurde. Il n'apparaît qu'à partir de 3 pronostics. La bulle s'ouvre parfois d'elle-même, au plus une page sur trois et une fois tous les trois jours et demi, soit une à deux fois par semaine au maximum.
+
+Une seule pub s'affiche par page, sur toutes les pages des joueurs : accueil, page d'un pari, classement, calendrier, règles, profil. Pas sur l'administration. Sur l'accueil, elle se place dans la liste des paris, après le 3e ; ailleurs, avant le premier intertitre, ou en bas de la page. Elle reste la même tant que le joueur ne change pas de page, et change à chaque nouvelle page quand il y en a plusieurs.
+
+### Préférences publicitaires des joueurs
+
+Dans son profil, chaque joueur a un bloc « Vos préférences publicitaires », façon bandeau de cookies. Le fonctionnement ne lui est pas expliqué.
+
+- Par défaut, « Tout accepter » : il ne voit que les pubs de sa guilde.
+- « Continuer sans personnalisation » ouvre une fenêtre « Êtes-vous sûr ? ». S'il confirme, il voit les pubs de toutes les guildes, et un message lui annonce que ses préférences « seront prises en compte sous 30 jours ouvrés » (en réalité, tout de suite).
+- « Tout accepter » le ramène aux pubs de sa guilde.
 
 ## Médias
 

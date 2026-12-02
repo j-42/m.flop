@@ -140,6 +140,18 @@ def main():
     code, r = appel("POST", "/api/jeu/admin/media-supprimer", {"cle": "inconnu", "fichier": "x"}, ta)
     verifier("emplacement de média inconnu refusé", code == 400, r)
 
+    # Préférence publicitaire et guildes.
+    code, r = appel("POST", "/api/jeu/preferences-pubs", {"generales": True}, tj)
+    code, e = appel("GET", "/api/jeu/etat", jeton=tj)
+    verifier("préférence pubs enregistrée", e.get("moi", {}).get("pubsGenerales") is True, e.get("moi"))
+    code, r = appel("POST", "/api/jeu/admin/guilde-ajouter", {"nom": "Guilde de test", "couleur": "#123456"}, ta)
+    verifier("création de guilde", code == 200 and r.get("id"), r)
+    nouvelle = r.get("id")
+    code, r = appel("POST", "/api/jeu/admin/guilde-supprimer", {"id": guilde}, ta)
+    verifier("suppression refusée sans guilde d'accueil", code == 400, r)
+    code, r = appel("POST", "/api/jeu/admin/guilde-supprimer", {"id": guilde, "vers": nouvelle}, ta)
+    verifier("suppression avec transfert des joueurs", code == 200 and r.get("transferes") == 2, r)
+
     print()
     print("%d échec(s)" % len(ECHECS) if ECHECS else "Tout est OK.")
     sys.exit(1 if ECHECS else 0)

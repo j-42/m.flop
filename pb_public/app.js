@@ -179,12 +179,45 @@
   }
 
   let minuterieToast = null;
-  function notifier(message, erreur) {
+  // Message en haut de l'écran. opts.succes : coche verte et message plus long (action importante confirmée).
+  // Un clic sur le message le ferme.
+  function notifier(message, erreur, opts) {
+    opts = opts || {};
     const t = document.getElementById("toast");
-    t.textContent = message;
-    t.className = "toast visible" + (erreur ? " erreur" : "");
+    t.textContent = (opts.succes ? "✓ " : "") + message;
+    const classe = "toast" + (erreur ? " erreur" : opts.succes ? " succes" : "");
+    t.className = classe + " visible";
+    t.onclick = () => { clearTimeout(minuterieToast); t.className = classe; };
     clearTimeout(minuterieToast);
-    minuterieToast = setTimeout(() => { t.className = "toast" + (erreur ? " erreur" : ""); }, erreur ? 5000 : 2800);
+    minuterieToast = setTimeout(() => { t.className = classe; }, opts.duree || (erreur ? 5000 : opts.succes ? 6000 : 2800));
+  }
+
+  // Boîte de dialogue maison. boutons : [{ valeur, libelle, classe }]. Renvoie la valeur du bouton cliqué (null : fermée).
+  // racine : l'élément de la boîte, pour lire les champs avant sa fermeture (lire(racine)).
+  function boiteDialogue(opts) {
+    return new Promise((resolve) => {
+      const fond = document.createElement("div");
+      fond.className = "dialogue-fond";
+      fond.innerHTML = '<div class="dialogue carte" role="dialog" aria-modal="true" aria-labelledby="dialogue-titre"><h2 id="dialogue-titre">' + esc(opts.titre) + "</h2>" +
+        (opts.html || "") + '<div class="dialogue-boutons">' +
+        opts.boutons.map((b) => '<button type="button" class="' + (b.classe || "bouton") + '" data-valeur="' + esc(b.valeur) + '">' + esc(b.libelle) + "</button>").join("") + "</div></div>";
+      const fermer = (valeur) => {
+        const lu = opts.lire && valeur !== null ? opts.lire(fond) : undefined;
+        document.removeEventListener("keydown", echap);
+        fond.remove();
+        resolve(opts.lire ? { valeur: valeur, lu: lu } : valeur);
+      };
+      const echap = (ev) => { if (ev.key === "Escape") fermer(null); };
+      fond.addEventListener("click", (ev) => {
+        const b = ev.target.closest("[data-valeur]");
+        if (b) fermer(b.dataset.valeur);
+        else if (ev.target === fond) fermer(null);
+      });
+      document.addEventListener("keydown", echap);
+      document.body.appendChild(fond);
+      const premier = fond.querySelector("select, input, [data-valeur]");
+      if (premier) premier.focus();
+    });
   }
   function coupDeTampon() {
     const t = document.getElementById("tampon");
@@ -422,6 +455,7 @@
     const actif = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.cle : null;
     app.innerHTML = html;
     placerPub();
+    ouvrirBulleAuto();
     appliquerFiltres();
     app.querySelectorAll("img[data-affiche]").forEach((img) => {
       img.addEventListener("error", () => img.closest(".affiche").remove());
@@ -605,16 +639,80 @@
     if (moiCl) celebrerProgression(moiCl.points);
   }
 
+  // Une pub façon régie publicitaire : « Sponsorisé », annonceur, ⓘ, croix, adresse et bouton facultatifs.
   function cartePub(pu, horsListe) {
     if (!pu) return "";
-    const g = parId(S.etat.guildes)[pu.guilde] || {};
-    const fig = '<figure class="pub-guilde" style="--c:' + esc(g.couleur || "") + '"><span class="pub-mention">Pub</span><img src="' + esc(pu.url) + '" alt="Fausse publicité de la guilde ' + esc(pu.nom) + '" loading="lazy"></figure>';
+    let domaine = "";
+    if (pu.lien) {
+      try { domaine = new URL(pu.lien).hostname.replace(/^www\./, ""); } catch (err) { domaine = ""; }
+    } else {
+      domaine = norm(pu.nom).replace(/[^a-z0-9]+/g, "") + ".fr";
+    }
+    const lien = (contenu, classe) => pu.lien
+      ? '<a class="' + classe + '" href="' + esc(pu.lien) + '" target="_blank" rel="noopener noreferrer sponsored">' + contenu + "</a>"
+      : contenu;
+    const raison = S.pubPage && S.pubPage.pub === pu ? S.pubPage.raison : null;
+    const fig = '<figure class="pub" data-pub>' +
+      '<div class="pub-haut"><span class="pub-spons">Sponsorisé</span><span class="pub-annonceur">' + esc(pu.nom) + " – Partenaire officiel</span>" +
+      '<span class="pub-icones">' + (raison ? '<button type="button" data-action="pub-pourquoi" aria-label="Pourquoi je vois cette pub ?" title="Pourquoi je vois cette pub ?">i</button>' : "") +
+      '<button type="button" data-action="pub-fermer" aria-label="Masquer cette pub" title="Masquer cette pub">✕</button></span></div>' +
+      (raison ? '<div class="pub-bulle" hidden><b>Pourquoi je vois cette pub ?</b>' + esc(raison) + "</div>" : "") +
+      lien('<img src="' + esc(pu.url) + '" alt="Publicité de ' + esc(pu.nom) + '" loading="lazy">', "pub-image") +
+      (pu.adresse || pu.bouton
+        ? '<div class="pub-bas"><span class="pub-domaine">' + (pu.adresse ? esc(domaine) : "") + "</span>" +
+          (pu.bouton ? (pu.lien ? lien(esc(pu.texte), "pub-cta") : '<button type="button" class="pub-cta" data-action="pub-cta">' + esc(pu.texte) + "</button>") : "") + "</div>"
+        : "") +
+      "</figure>";
     return horsListe ? '<div class="pub-page">' + fig + "</div>" : '<li class="item-pub">' + fig + "</li>";
   }
 
-  // Une seule fausse pub par page, sur toutes les pages des joueurs (pas l'admin), tirée au hasard
-  // parmi les pubs de la guilde du joueur. Elle reste la même tant qu'on ne change pas de page,
-  // et une nouvelle page en tire une autre que la précédente quand la guilde en a plusieurs.
+  // « Pourquoi je vois cette pub ? » : une fausse raison tirée des vraies données de jeu du joueur.
+  // Rien tant qu'il a donné moins de 3 pronostics. Ne dit jamais comment les pubs sont vraiment choisies.
+  function raisonPub() {
+    const e = S.etat;
+    const mes = (e && e.paris || []).filter((p) => p.monProno);
+    if (mes.length < 3) return null;
+    const noms = [];
+    mes.forEach((p) => {
+      const r = p.monProno.reponse || {};
+      const ids = r.option ? [r.option] : r.reponses ? Object.keys(r.reponses).filter((k) => r.reponses[k] === "oui") : r.ordre ? r.ordre.slice(0, 1) : [];
+      ids.filter((id) => id.indexOf("x_") !== 0).forEach((id) => noms.push(libelle(p, id)));
+    });
+    const modifs = mes.reduce((t, p) => t + (p.monProno.modifs || 0), 0);
+    const jours = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+    const h = new Date().getHours();
+    const cl = S.classement && e ? S.classement.joueurs.find((j) => j.id === e.moi.id) : null;
+    const donnees = [];
+    if (noms.length) donnees.push("vous avez parié sur " + auHasard(noms));
+    donnees.push("vous avez donné " + mes.length + " pronostics");
+    if (modifs >= 2) donnees.push("vous avez changé d’avis " + modifs + " fois");
+    donnees.push("votre dernière connexion tombe un " + jours[new Date().getDay()]);
+    if (h >= 22 || h < 6) donnees.push("vous jouez tard le soir");
+    if (cl) donnees.push("vous êtes " + rangTxt(cl.rang) + " au classement");
+    const absurdes = [
+      "des joueurs comme vous ont aussi aimé perdre des points",
+      "votre profil correspond à " + (81 + Math.floor(Math.random() * 18)) + " % à celui d’un électeur indécis",
+      "vous avez survolé cette zone de l’écran avec insistance",
+      "nos partenaires pensent que vous êtes prêt pour un nouveau départ",
+      "votre façon de cliquer inspire confiance",
+    ];
+    const deux = melanger(donnees).slice(0, 2);
+    return "Parce que " + deux.join(", que ") + " et que " + auHasard(absurdes) + ".";
+  }
+  function melanger(l) {
+    for (let i = l.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const x = l[i]; l[i] = l[j]; l[j] = x;
+    }
+    return l;
+  }
+
+  // Une seule pub par page, sur toutes les pages des joueurs (pas l'admin), tirée au hasard parmi celles
+  // que le serveur envoie. Elle reste la même tant qu'on ne change pas de page, et une nouvelle page
+  // en tire une autre que la précédente quand il y en a plusieurs.
+  // La bulle « Pourquoi » s'ouvre parfois d'elle-même : jamais plus d'une fois tous les 3 jours et demi,
+  // et une page sur trois au plus, soit une à deux fois par semaine au maximum.
+  const ECART_BULLE = 3.5 * 24 * 3600 * 1000;
   function pubDeLaPage() {
     const pubs = (S.etat && S.etat.pubs) || [];
     if (!pubs.length) return null;
@@ -623,9 +721,41 @@
     const avant = S.pubPage ? S.pubPage.pub.url : "";
     const choix = pubs.length > 1 ? pubs.filter((x) => x.url !== avant) : pubs;
     const pub = choix[Math.floor(Math.random() * choix.length)];
-    S.pubPage = { route: route, pub: pub };
+    const raison = raisonPub();
+    let derniere = 0;
+    const cle = "flop-pub-bulle-" + (S.etat && S.etat.moi ? S.etat.moi.id : "");
+    try { derniere = Number(localStorage.getItem(cle)) || 0; } catch (err) { derniere = Date.now(); }
+    S.pubPage = { route: route, pub: pub, raison: raison, auto: !!raison && Date.now() - derniere > ECART_BULLE && Math.random() < 1 / 3, cle: cle };
     return pub;
   }
+  // Appelée à chaque affichage : la page peut se redessiner pendant que la bulle est ouverte.
+  function ouvrirBulleAuto() {
+    const pp = S.pubPage;
+    if (!pp || (!pp.auto && !pp.bulleDe)) return;
+    if (pp.auto && app.querySelector("[data-pub] .pub-bulle")) {
+      pp.auto = false;
+      pp.bulleDe = Date.now() + 2500;
+      try { localStorage.setItem(pp.cle, String(Date.now())); } catch (err) { /* rien */ }
+    }
+    if (!pp.bulleDe) return;
+    const bulle = app.querySelector("[data-pub] .pub-bulle");
+    const debut = pp.bulleDe - Date.now();
+    const fin = debut + 9000;
+    if (!bulle || fin <= 0) return;
+    setTimeout(() => { if (bulle.isConnected) bulle.hidden = false; }, Math.max(0, debut));
+    setTimeout(() => { if (bulle.isConnected) bulle.hidden = true; }, fin);
+  }
+  const MESSAGES_FERMER = [
+    "Merci pour votre retour. Vous verrez davantage de publicités comme celle-ci.",
+    "Pub masquée. Elle reviendra.",
+    "C’est noté. Nos partenaires ont été prévenus.",
+  ];
+  const MESSAGES_CTA = [
+    "Offre réservée aux membres Premium. Devenez Premium : 0 € pendant 0 mois, puis 199.99 €.",
+    "Cette offre n’est pas disponible dans votre région.",
+    "Vous avez déjà profité de cette offre. Enfin, d’après nos partenaires.",
+    "Redirection vers l’annonceur… Échec. Réessayez après le second tour.",
+  ];
 
   // Place la pub dans les pages autres que l'accueil (qui la met dans sa liste de paris) :
   // avant le premier intertitre qui suit le haut de la page, sinon en bas de la page.
@@ -1564,7 +1694,7 @@
       '<section id="r-questions"><h2>Questions fréquentes</h2>' +
       "<h3>Deux joueurs ont le même nombre de points ?</h3><p>Ils partagent le même rang.</p>" +
       "<h3>Un candidat se retire alors que j’ai parié sur lui ?</h3><p>Ton pari reste valable. S’il n’est pas sur la liste officielle, il ne peut pas finir sur le podium : la réponse rapporte 0 point. Pour le Boulet des signatures, un candidat retiré avant la clôture du pari ne compte pas.</p>" +
-      "<h3>C’est quoi, ces pubs ?</h3><p>De fausses publicités, propres à chaque guilde : tu ne vois que celles de la tienne. Elles n’ont rien de commercial.</p>" +
+      "<h3>C’est quoi, ces pubs ?</h3><p>De fausses publicités, sans rien de commercial. Tes préférences publicitaires se règlent dans ton profil.</p>" +
       "<h3>Qui fixe les probabilités ?</h3><p>L’admin du jeu saisit les intentions de vote, importées des sondages publiés et ajustées si besoin. Le jeu en déduit les probabilités de chaque pari du 1er tour en simulant 10 000 fois le scrutin, avec la marge d’erreur habituelle des sondages. Pour l’élu, il part des intentions de vote du 2nd tour. Les probabilités sont visibles par tout le monde sur chaque pari, et ne peuvent plus changer dès qu’un joueur a parié.</p>" +
       "<h3>Je peux changer de pseudo ?</h3><p>Oui, dans ton Profil. Tes paris, tes points et tes duels te suivent.</p>" +
       "<h3>Je peux changer de guilde ?</h3><p>Demande à l’admin du jeu : lui seul peut la changer. Tes points comptent alors pour ta nouvelle guilde.</p>" +
@@ -1599,7 +1729,7 @@
       '<div class="ligne" style="margin-bottom:1.5rem">' + badgeGuilde(e.moi.guilde) + '<span class="discret petit">' + esc(e.moi.email) + "</span>" +
       (e.moi.role === "admin" ? '<span class="puce">Admin</span>' : "") + "</div>";
     if (e.moi.role === "admin") html += '<p><a class="bouton" href="#/admin">Administration du jeu</a></p>';
-    html += '<div class="grille-2" style="gap:1rem"><div class="carte"><div class="gain" style="font-size:2.5rem">' + nb(moi ? moi.points : 0) + '</div><div class="discret petit">' +
+    html += '<div class="grille-2 grille-stats"><div class="carte"><div class="gain" style="font-size:2.5rem">' + nb(moi ? moi.points : 0) + '</div><div class="discret petit">' +
       (moi ? pluriel(moi.points, "point") + ", " + moi.rang + (moi.rang === 1 ? "er" : "e") + " sur " + cl.joueurs.length : "points") + "</div></div>" +
       '<div class="carte"><div class="gain" style="font-size:2.5rem">' + duels.gagnes + "-" + duels.perdus + "-" + duels.nuls + '</div><div class="discret petit">Duels gagnés, perdus, nuls' + (duels.enCours ? ", " + duels.enCours + " en cours" : "") + "</div></div></div>";
     html += "<h2>Ta carrière politique</h2>" + echelleCarriere(moi ? moi.points : 0);
@@ -1610,6 +1740,17 @@
           (p.etat === "resolu" && p.type !== "vote" ? nb(p.monProno.points) : '<span class="discret">' + (p.type === "vote" ? "sans points" : "en attente") + "</span>") + "</td></tr>").join("") +
         "</tbody></table></div>"
       : '<div class="vide"><p>Tu n’as encore parié sur rien.</p><p><a href="#/paris">Voir les paris ouverts</a></p></div>');
+    // Préférences publicitaires, façon bandeau de cookies. Le fonctionnement réel n'est pas expliqué.
+    const generales = !!e.moi.pubsGenerales;
+    html += "<h2>Vos préférences publicitaires</h2>" +
+      '<div class="carte carte-cookies"><p>Nous et nos 847 partenaires respectons votre vie privée. Nous utilisons vos pronostics pour vous proposer des publicités pertinentes, mesurer leur performance et améliorer votre expérience de jeu.</p>' +
+      '<p class="cookies-legal">En continuant, vous acceptez le traitement de vos données de pronostic, de classement et d’humeur électorale conformément à notre politique de confidentialité (version 14.2, 212 pages), dans le respect de l’intérêt légitime de nos partenaires.</p>' +
+      (generales
+        ? '<p class="cookies-etat">Personnalisation désactivée. Vos publicités sont désormais moins pertinentes.</p>' +
+          '<button type="button" class="bouton bouton-large" data-action="pubs-accepter">Tout accepter</button>'
+        : '<p class="cookies-etat">✓ Vous avez tout accepté. Merci pour votre confiance.</p>' +
+          '<button type="button" class="cookies-refus" data-action="pubs-refuser">Continuer sans personnalisation</button>') +
+      "</div>";
     html += "<h2>Changer de pseudo</h2>" +
       '<form class="carte" data-form="pseudo" novalidate>' +
       '<label class="champ"><span>Pseudo</span><input type="text" name="pseudo" value="' + esc(e.moi.pseudo) + '" minlength="2" maxlength="30" autocomplete="nickname" required><small>Entre 2 et 30 caractères. Tes paris, tes points et tes duels te suivent.</small></label>' +
@@ -1660,8 +1801,24 @@
     majControlesTableau();
   }
 
+  // Tri de la liste des paris par colonne : un clic sur un en-tête trie, un second clic inverse.
+  const TRIS_PARIS = {
+    titre: (p) => norm(p.titre),
+    phase: (p) => Object.keys(PHASES).indexOf(p.phase),
+    etat: (p) => ["brouillon", "a_venir", "ouvert", "clos", "resolu"].indexOf(p.etat),
+    cloture: (p) => dms(p.cloture),
+    joueurs: (p) => p.nbParieurs,
+    resultat: (p) => norm(resultatCourt(p)),
+  };
   function adminParis(e) {
-    const liste = e.paris.slice().sort((a, b) => dms(a.cloture) - dms(b.cloture));
+    const tri = S.triParis || { col: "cloture", sens: 1 };
+    const cleTri = TRIS_PARIS[tri.col] || TRIS_PARIS.cloture;
+    const liste = e.paris.slice().sort((a, b) => {
+      const x = cleTri(a), y = cleTri(b);
+      return (x < y ? -1 : x > y ? 1 : 0) * tri.sens || dms(a.cloture) - dms(b.cloture);
+    });
+    const enTete = (col, libelle) => '<th aria-sort="' + (tri.col === col ? (tri.sens > 0 ? "ascending" : "descending") : "none") + '">' +
+      '<button type="button" class="tri" data-action="tri-paris" data-col="' + col + '">' + libelle + '<span aria-hidden="true">' + (tri.col === col ? (tri.sens > 0 ? " ▲" : " ▼") : " ↕") + "</span></button></th>";
     const aResoudre = liste.filter((p) => p.etat === "clos" && !resultatDuTableau(p));
     const attendentTableau = liste.filter((p) => p.etat === "clos" && resultatDuTableau(p));
     let html = '<div class="ligne entre" style="margin-bottom:1rem"><p class="discret" style="margin:0">Les brouillons ne sont visibles que par toi. Un pari publié apparaît aux joueurs à sa date d’ouverture.</p>' +
@@ -1669,7 +1826,7 @@
     if (aResoudre.length) html += '<div class="message message-info">' + pluriel(aResoudre.length, "pari clos attend", "paris clos attendent") + " son résultat, à saisir à la main : " + aResoudre.map((p) => esc(p.titre)).join(", ") + ".</div>";
     if (attendentTableau.length) html += '<div class="message">' + pluriel(attendentTableau.length, "pari clos attend", "paris clos attendent") + " le <a href=\"#/admin/candidats\">tableau des candidats</a> : " + attendentTableau.map((p) => esc(p.titre) + " (" + esc(resultatCourt(p)) + ")").join(", ") + ".</div>";
     html += '<p class="petit discret">Colonne Résultat : « Tableau » = le résultat vient du tableau des candidats, il ne se saisit pas ici ; « À la main » = il se saisit dans la page Résultat du pari.</p>';
-    html += '<div class="defile"><table class="admin-table"><thead><tr><th>Pari</th><th>Étape</th><th>État</th><th>Clôture</th><th>Joueurs</th><th>Résultat</th><th></th></tr></thead><tbody>' +
+    html += '<div class="defile"><table class="admin-table"><thead><tr>' + enTete("titre", "Pari") + enTete("phase", "Étape") + enTete("etat", "État") + enTete("cloture", "Clôture") + enTete("joueurs", "Joueurs") + enTete("resultat", "Résultat") + '<th></th></tr></thead><tbody>' +
       liste.map((p) =>
         '<tr><td><a href="#/admin/pari/' + esc(p.id) + '"><strong>' + esc(p.titre) + "</strong></a><br><small class=\"discret\">" + esc(TYPES[p.type]) + (Number(p.coef) !== 1 ? ", " + coefTxt(p.coef) : "") + "</small></td>" +
         "<td>" + esc(PHASES[p.phase]) + "</td><td>" + puceEtat(p) + "</td><td class=\"date\">" + court(dms(p.cloture)) + "</td><td>" + p.nbParieurs + "</td>" +
@@ -2576,17 +2733,32 @@
   // ---------- Guildes : nom, couleur et fausses pubs ----------
   async function adminGuildes() {
     const res = await api("/api/jeu/admin/guildes");
-    return '<p class="discret">Chaque joueur ne voit que les pubs de sa propre guilde : une seule par page, sur toutes les pages des joueurs (dans la liste des paris sur l’accueil), tirée au hasard. Images PNG, JPEG, WebP ou GIF animé, 5 Mo au plus chacune, 30 par guilde.</p>' +
+    S.guildesAdmin = res.guildes;
+    const reglagesPub = (pu) => '<div class="pub-reglages" data-pub-fichier="' + esc(pu.fichier) + '">' +
+      '<label class="champ"><span>Lien (facultatif)</span><input type="url" placeholder="https://…" maxlength="500" value="' + esc(pu.lien) + '" data-pub-champ="lien"></label>' +
+      '<label class="case"><input type="checkbox" data-pub-champ="adresse"' + (pu.adresse ? " checked" : "") + "> Afficher l’adresse</label>" +
+      '<label class="case"><input type="checkbox" data-pub-champ="bouton"' + (pu.bouton ? " checked" : "") + "> Afficher le bouton</label>" +
+      '<label class="champ"><span>Texte du bouton</span><input type="text" maxlength="40" value="' + esc(pu.texte) + '" data-pub-champ="texte"></label>' +
+      '<div class="ligne"><button type="button" class="bouton bouton-petit bouton-clair" data-action="guilde-pub-infos">Enregistrer</button>' +
+      '<button type="button" class="bouton-lien" data-action="guilde-pub-supprimer" data-fichier="' + esc(pu.fichier) + '">Supprimer la pub</button></div></div>';
+    return '<p class="discret">Une seule pub par page, sur toutes les pages des joueurs, tirée au hasard. Images PNG, JPEG, WebP ou GIF animé, 5 Mo au plus chacune, 30 par guilde. ' +
+      "Pour chaque pub : un lien facultatif, ouvert dans un nouvel onglet, et le choix d’afficher l’adresse et un bouton. Sans lien, l’adresse affichée est inventée à partir du nom de la guilde et le bouton affiche un message humoristique.</p>" +
+      '<div class="carte"><h3 style="margin-top:0">Nouvelle guilde</h3><div class="ligne" style="align-items:flex-end;gap:1rem">' +
+      '<label class="champ" style="margin:0;flex:1"><span>Nom</span><input type="text" maxlength="80" data-nouvelle-guilde="nom"></label>' +
+      '<label class="champ" style="margin:0"><span>Couleur</span><input type="color" value="#5A6A85" data-nouvelle-guilde="couleur"></label>' +
+      '<button type="button" class="bouton bouton-petit" data-action="guilde-ajouter">Créer la guilde</button></div></div>' +
       res.guildes.map((g) =>
         '<div class="carte carte-guilde" data-guilde="' + esc(g.id) + '" style="--c:' + esc(g.couleur) + '">' +
         '<div class="grille-2"><label class="champ"><span>Nom</span><input type="text" maxlength="80" value="' + esc(g.nom) + '" data-guilde-champ="nom"></label>' +
         '<div class="ligne" style="align-items:flex-end;gap:1rem"><label class="champ" style="margin:0"><span>Couleur</span><input type="color" value="' + esc(g.couleur || "#5A6A85") + '" data-guilde-champ="couleur"></label>' +
         '<button type="button" class="bouton bouton-petit bouton-clair" data-action="guilde-sauver">Enregistrer</button></div></div>' +
         '<p class="petit discret">' + pluriel(g.membres, "membre") + ", " + pluriel(g.pubs.length, "pub") + ".</p>" +
-        (g.pubs.length ? '<div class="galerie-pubs">' + g.pubs.map((pu) =>
-          '<figure><img src="' + esc(pu.url) + '" alt="Pub de la guilde ' + esc(g.nom) + '" loading="lazy"><figcaption><button type="button" class="bouton-lien" data-action="guilde-pub-supprimer" data-fichier="' + esc(pu.fichier) + '">Supprimer</button></figcaption></figure>').join("") + "</div>" : "") +
+        (g.pubs.length ? '<div class="liste-pubs-admin">' + g.pubs.map((pu) =>
+          '<div class="pub-admin"><img src="' + esc(pu.url) + '" alt="Pub de la guilde ' + esc(g.nom) + '" loading="lazy">' + reglagesPub(pu) + "</div>").join("") + "</div>" : "") +
         '<div class="ligne"><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple data-guilde-fichiers aria-label="Images à ajouter pour ' + esc(g.nom) + '">' +
-        '<button type="button" class="bouton bouton-petit" data-action="guilde-pub-ajouter">Ajouter</button></div></div>'
+        '<button type="button" class="bouton bouton-petit" data-action="guilde-pub-ajouter">Ajouter des pubs</button></div>' +
+        (res.guildes.length > 1 ? '<p style="margin:1rem 0 0;text-align:right"><button type="button" class="bouton-lien" data-action="guilde-supprimer">Supprimer la guilde</button></p>' : "") +
+        "</div>"
       ).join("");
   }
 
@@ -3012,6 +3184,94 @@
       await chargerSons();
       vueAdmin("medias");
     },
+    "pub-pourquoi": (el) => {
+      const bulle = el.closest("[data-pub]").querySelector(".pub-bulle");
+      if (bulle) bulle.hidden = !bulle.hidden;
+    },
+    "pub-fermer": () => notifier(auHasard(MESSAGES_FERMER)),
+    "pub-cta": () => notifier(auHasard(MESSAGES_CTA)),
+    "pubs-refuser": async () => {
+      const choix = await boiteDialogue({
+        titre: "Êtes-vous sûr ?",
+        html: "<p>Nos annonceurs comptent sur vous. Sans personnalisation, vos publicités seront moins pertinentes, mais tout aussi nombreuses.</p>",
+        boutons: [
+          { valeur: "garder", libelle: "Non, garder mes pubs pertinentes", classe: "bouton bouton-large" },
+          { valeur: "refuser", libelle: "Oui, je préfère des pubs au hasard", classe: "cookies-refus" },
+        ],
+      });
+      if (choix !== "refuser") { notifier("Excellent choix. Vos publicités restent pertinentes."); return; }
+      await api("/api/jeu/preferences-pubs", { method: "POST", body: { generales: true } });
+      S.pubPage = null;
+      invalider();
+      await chargerEtat(true);
+      notifier("Vos préférences seront prises en compte sous 30 jours ouvrés.", false, { duree: 5000 });
+      vueProfil();
+    },
+    "pubs-accepter": async () => {
+      await api("/api/jeu/preferences-pubs", { method: "POST", body: { generales: false } });
+      S.pubPage = null;
+      invalider();
+      await chargerEtat(true);
+      notifier("Merci ! Nos 847 partenaires vous remercient chaleureusement.", false, { duree: 5000 });
+      vueProfil();
+    },
+    "tri-paris": (el) => {
+      const col = el.dataset.col;
+      const t = S.triParis || { col: "cloture", sens: 1 };
+      S.triParis = { col: col, sens: t.col === col ? -t.sens : 1 };
+      vueAdmin("paris");
+    },
+    "guilde-ajouter": async (el) => {
+      const carte = el.closest(".carte");
+      const nom = carte.querySelector("[data-nouvelle-guilde=nom]").value.trim();
+      const couleur = carte.querySelector("[data-nouvelle-guilde=couleur]").value;
+      if (!nom) throw new Error("Donne un nom à la guilde.");
+      await api("/api/jeu/admin/guilde-ajouter", { method: "POST", body: { nom: nom, couleur: couleur } });
+      invalider();
+      await chargerEtat(true);
+      notifier("Guilde « " + nom + " » créée.", false, { succes: true });
+      vueAdmin("guildes");
+    },
+    "guilde-supprimer": async (el) => {
+      const carte = el.closest("[data-guilde]");
+      const id = carte.dataset.guilde;
+      const g = (S.guildesAdmin || []).find((x) => x.id === id);
+      if (!g) return;
+      const autres = S.guildesAdmin.filter((x) => x.id !== id);
+      if (!autres.length) throw new Error("Il faut garder au moins une guilde.");
+      const avecMembres = g.membres > 0;
+      const r = await boiteDialogue({
+        titre: "Supprimer la guilde « " + g.nom + " » ?",
+        html: (avecMembres
+          ? "<p>" + pluriel(g.membres, "joueur en fait partie", "joueurs en font partie") + ". Choisis la guilde qui " + (g.membres > 1 ? "les" : "l’") + " accueille : leurs points, leurs paris et leurs duels sont gardés.</p>" +
+            '<label class="champ"><span>Nouvelle guilde</span><select data-vers>' + autres.map((x) => '<option value="' + esc(x.id) + '">' + esc(x.nom) + "</option>").join("") + "</select></label>"
+          : "<p>Aucun joueur n’en fait partie.</p>") +
+          (g.pubs.length ? "<p>Ses " + pluriel(g.pubs.length, "pub", "pubs") + " seront supprimées avec elle.</p>" : "") + "<p>C’est définitif.</p>",
+        boutons: [
+          { valeur: "oui", libelle: "Supprimer la guilde", classe: "bouton bouton-rouge" },
+          { valeur: "non", libelle: "Annuler", classe: "bouton bouton-clair" },
+        ],
+        lire: (racine) => { const sel = racine.querySelector("[data-vers]"); return sel ? sel.value : ""; },
+      });
+      if (r.valeur !== "oui") return;
+      const res = await api("/api/jeu/admin/guilde-supprimer", { method: "POST", body: { id: id, vers: r.lu } });
+      invalider();
+      await chargerEtat(true);
+      notifier("Guilde « " + g.nom + " » supprimée." + (res.transferes ? " " + pluriel(res.transferes, "joueur transféré", "joueurs transférés") + "." : ""), false, { succes: true });
+      vueAdmin("guildes");
+    },
+    "guilde-pub-infos": async (el) => {
+      const bloc = el.closest("[data-pub-fichier]");
+      const carte = el.closest("[data-guilde]");
+      const val = (k) => bloc.querySelector('[data-pub-champ="' + k + '"]');
+      await api("/api/jeu/admin/guilde-pub-infos", { method: "POST", body: {
+        id: carte.dataset.guilde, fichier: bloc.dataset.pubFichier,
+        lien: val("lien").value, texte: val("texte").value, adresse: val("adresse").checked, bouton: val("bouton").checked,
+      } });
+      invalider();
+      await chargerEtat(true);
+      notifier("Réglages de la pub enregistrés.");
+    },
     "guilde-pub-supprimer": async (el) => {
       if (!confirm("Supprimer cette pub ?")) return;
       const carte = el.closest("[data-guilde]");
@@ -3027,7 +3287,7 @@
       const res = await api("/api/jeu/admin/clore", { method: "POST", body: { pari: p.id } });
       invalider();
       await chargerEtat(true);
-      notifier("Pari clos. " + texteBilan(res.bilan));
+      notifier("Pari « " + p.titre + " » clos. " + texteBilan(res.bilan), false, { succes: true });
       vueAdmin("paris");
     },
     "clore-anticipee": async () => {
@@ -3039,7 +3299,7 @@
       S.edition = null;
       invalider();
       await chargerEtat(true);
-      notifier("Pari clos." + (res.rembobines ? " " + pluriel(res.rembobines, "réponse ramenée", "réponses ramenées") + " à la date de clôture." : "") + " " + texteBilan(res.bilan));
+      notifier("Pari « " + ed.titre + " » clos." + (res.rembobines ? " " + pluriel(res.rembobines, "réponse ramenée", "réponses ramenées") + " à la date de clôture." : "") + " " + texteBilan(res.bilan), false, { succes: true });
       location.hash = "#/admin/paris";
     },
     synchroniser: async () => {
@@ -3123,12 +3383,14 @@
           }
           corps.confirmer = true;
           res = await api("/api/jeu/admin/tableau", { method: "POST", body: corps });
+          S.parisClosTitres = lignes;
         }
         S.tableau = res;
         S.tableauFrais = true;
         invalider();
         await chargerEtat(true);
-        notifier("Tableau enregistré. " + (res.bilan && res.bilan.clos ? pluriel(res.bilan.clos, "pari clos", "paris clos") + ". " : "") + texteBilan(res.bilan));
+        const clos = corps.confirmer && res.bilan && res.bilan.clos ? res.bilan.clos : 0;
+        notifier("Tableau enregistré. " + (clos ? pluriel(clos, "pari clos", "paris clos") + " : " + S.parisClosTitres.map((l) => l.split(" sera clos")[0]).join(", ") + ". " : "") + texteBilan(res.bilan), false, { succes: true, duree: clos ? 8000 : 6000 });
         vueAdmin("candidats");
       } catch (err) {
         el.disabled = false;

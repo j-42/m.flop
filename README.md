@@ -108,11 +108,11 @@ Côté application :
 | Quoi | Où | Prise en compte |
 |---|---|---|
 | Image d’accueil, musique de fond, sons par bord politique, son « Valider » | Dans le jeu, Administration, onglet **Médias**, voir [Sons et musique](#sons-et-musique) | Immédiate (les joueurs rechargent la page) |
-| Fausses pubs | Dans le jeu, Administration, onglet **Guildes** | Immédiate |
+| Guildes, fausses pubs et leurs réglages (lien, adresse, bouton) | Dans le jeu, Administration, onglet **Guildes** | Immédiate |
 | Nom, sous-titre, grades, calendrier | `pb_public/config.js` | Après reconstruction de l’image |
 | Guildes, candidats, intentions de vote, paris, résultats | Dans le jeu, Profil puis Administration | Immédiate |
 
-Les médias et les pubs sont gardés dans la base du jeu (volume Docker), comme les comptes et les paris : ils sont inclus dans les sauvegardes de `pb_data` et ne dépendent pas de l’image. Le dossier `_perso/` du dépôt n’est pas utilisé par l’application.
+Les médias et les pubs sont gardés dans la base du jeu (volume Docker), comme les comptes et les paris : ils sont inclus dans les sauvegardes de `pb_data` et ne dépendent pas de l’image. Le dossier `_custom_media/` du dépôt n’est pas utilisé par l’application.
 
 ## Administrer le jeu
 
@@ -207,7 +207,7 @@ docker-compose.yml    Service, volume de données, durcissement
 pb_migrations/        Création de la base, puis évolutions numérotées
 pb_hooks/             Règles du jeu côté serveur (points, secret, duels, trophées, admin)
 pb_public/            Interface web (HTML, CSS, JavaScript sans compilation)
-_perso/               Archive personnelle, non utilisée par l’application
+_custom_media/        Archive personnelle, non utilisée par l’application
 tests/                Scénario de test des routes (voir tests/LISEZMOI.md)
 NOTES-TECHNIQUES.md   Architecture, modèle de données, routes, logique
 AGENTS.md, CLAUDE.md  Consignes pour intervenir sur le dépôt
