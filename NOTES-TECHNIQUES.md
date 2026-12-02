@@ -219,7 +219,7 @@ Règles :
 3. Enregistrement en transaction. Un candidat ne peut être supprimé s'il est une réponse d'un pari qui a des pronos. Un candidat supprimé est ajouté à `import_ignores`.
 4. Synchronisation des paris reliés. La réponse contient le nouvel état du tableau et un bilan.
 
-Les mêmes contrôles existent côté client pour l'affichage pendant la saisie (`controlesLigne`, `majControlesTableau`). Le serveur fait foi.
+Les mêmes contrôles existent côté client pour l'affichage pendant la saisie (`controlesLigne`, `majControlesTableau`). Le serveur fait foi. Côté client, `corrigerStatuts` propose une correction des statuts d'après les parrainages (500 ou plus → `officiel`, sinon `non_retenu`, sauf `retire`), appliquée aux champs sans enregistrer ; `trierTableau` trie les lignes sur la valeur en cours de saisie d'une colonne.
 
 ### 8.5 Clôture anticipée et rembobinage
 

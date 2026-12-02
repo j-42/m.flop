@@ -101,6 +101,8 @@ L'onglet **Candidats** est la source unique d'information sur les candidats. Les
 
 Le tableau défile dans un cadre à la hauteur de l'écran. L'en-tête, la ligne Total et les colonnes de contrôle et de nom restent visibles pendant le défilement. Pour défiler de côté : la barre en bas du cadre, Maj + molette, ou le pavé tactile.
 
+Un clic sur l'en-tête d'une colonne trie le tableau sur cette colonne, un second clic inverse l'ordre. Le tri lit les valeurs en cours de saisie et ne change rien à l'enregistrement ; les cases vides vont toujours en bas.
+
 Au-dessus du tableau, un champ cherche par nom et une liste filtre par statut. Le bouton **Supprimer les candidats affichés** marque pour suppression tous les candidats que le filtre affiche : par exemple, filtre « Retiré », puis ce bouton. Rien n'est supprimé avant **Enregistrer le tableau** ; le bouton **Annuler** d'une ligne la garde.
 
 Un candidat supprimé n'est plus rajouté par l'import des candidats. La liste de ces candidats s'affiche dans la carte Imports, avec un bouton pour la vider.
@@ -131,6 +133,8 @@ Un candidat « Retiré » sans date de retrait compte comme retiré depuis toujo
 ### Les contrôles à l'enregistrement
 
 Le tableau est contrôlé à chaque enregistrement. S'il reste une erreur, rien n'est enregistré et la liste des erreurs s'affiche au-dessus du tableau.
+
+**Correction automatique des statuts.** Dès que la case « La liste officielle est publiée » est cochée et qu'un statut ne suit pas les parrainages, un bouton **Corriger les statuts automatiquement** apparaît au-dessus du tableau. Il passe en « Officiel » les candidats qui ont 500 parrainages ou plus, et en « Non retenu » tous les autres (parrainages vides compris), sauf les « Retiré ». Il ne touche ni aux scores ni aux dates. Rien n'est enregistré : les lignes changées sont surlignées en vert et listées au-dessus du tableau. Vérifie-les, ajuste ce qui doit l'être (un candidat qui s'est retiré malgré ses 500 parrainages, par exemple), puis clique sur **Enregistrer le tableau**.
 
 | Contrôle bloquant | Quand |
 |---|---|

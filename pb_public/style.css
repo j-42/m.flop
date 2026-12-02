@@ -1460,3 +1460,11 @@ th[aria-sort="ascending"] .tri, th[aria-sort="descending"] .tri { color: var(--e
   display: block; margin: .5rem auto 0; padding: 0; border: 0; background: none;
   font-size: .6875rem; color: #A0A0A8; text-decoration: underline; cursor: pointer;
 }
+
+/* Tableau des candidats : lignes corrigées automatiquement, pas encore enregistrées */
+.tableau-candidats tr.corrige-auto:not(.ligne-erreur) td,
+.defile-tableau .tableau-candidats tr.corrige-auto:not(.ligne-erreur) td.controle,
+.defile-tableau .tableau-candidats tr.corrige-auto:not(.ligne-erreur) td.nom { background: var(--vert-fond); }
+.tableau-candidats tr.corrige-auto select[data-tab="statut"] { border-color: var(--vert); font-weight: 700; }
+.bloc-correction { margin-bottom: .75rem; }
+.tableau-candidats thead th .tri { font-weight: 600; }

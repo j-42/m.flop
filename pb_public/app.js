@@ -1797,7 +1797,7 @@
     else corps = adminParis(e);
     if (jeton !== S.jetonRoute) return;
     rendre(html + corps);
-    if (onglet === "candidats") filtrerTableau();
+    if (onglet === "candidats") { S.correctionStatuts = null; trierTableau(); filtrerTableau(); }
     majControlesTableau();
   }
 
@@ -2339,9 +2339,27 @@
     });
     const erreurs = toutes.filter((x) => x.niveau === "erreur");
     const alertes = toutes.filter((x) => x.niveau === "alerte");
-    zone.innerHTML = !toutes.length ? '<p class="petit controle-ok">Aucune incohérence détectée.</p>' :
+    // Correction automatique des statuts, proposée dès que la liste officielle est cochée et qu'un statut ne suit pas les parrainages.
+    let aCorriger = 0;
+    if (cases.liste_officielle) app.querySelectorAll("[data-ligne-cand]").forEach((tr) => { if (statutAttendu(tr)) aCorriger++; });
+    const corr = S.correctionStatuts;
+    const nbCorriges = app.querySelectorAll("tr.corrige-auto").length;
+    const blocCorrection = (aCorriger
+      ? '<div class="message message-info petit bloc-correction"><p style="margin:0 0 .5rem"><strong>' + pluriel(aCorriger, "statut ne correspond", "statuts ne correspondent") + " pas aux parrainages.</strong> La correction automatique passe en « Officiel » les candidats qui ont 500 parrainages ou plus, et en « Non retenu » tous les autres, sauf les « Retiré ». Elle ne touche pas aux scores. Rien n’est enregistré : tu vérifies les lignes surlignées, tu ajustes si besoin (un candidat qui s’est retiré, par exemple), puis tu enregistres.</p>" +
+        '<button type="button" class="bouton bouton-petit" data-action="corriger-statuts">Corriger les statuts automatiquement</button></div>'
+      : "") +
+      (nbCorriges && corr
+        ? '<div class="message petit bloc-correction"><strong>Statuts corrigés, pas encore enregistrés</strong> (lignes surlignées en vert) : ' +
+          (corr.officiel.length ? pluriel(corr.officiel.length, "passe", "passent") + " en « Officiel » (" + esc(corr.officiel.join(", ")) + ")" : "") +
+          (corr.officiel.length && corr.non_retenu.length ? " ; " : "") +
+          (corr.non_retenu.length ? pluriel(corr.non_retenu.length, "passe", "passent") + " en « Non retenu » (" + esc(corr.non_retenu.join(", ")) + ")" : "") +
+          ". Vérifie, ajuste si besoin, puis clique sur « Enregistrer le tableau ». Le filtre « Statut » et le tri des colonnes aident à relire.</div>"
+        : "");
+    // Pas de redessin si rien n'a changé : un clic sur un bouton de la zone suit souvent la sortie d'un champ.
+    const html = blocCorrection + (!toutes.length ? '<p class="petit controle-ok">Aucune incohérence détectée.</p>' :
       (erreurs.length ? '<div class="message message-erreur petit"><strong>' + pluriel(erreurs.length, "erreur bloque", "erreurs bloquent") + " l’enregistrement :</strong><ul>" + erreurs.map((x) => "<li>" + esc(x.texte) + "</li>").join("") + "</ul></div>" : "") +
-      (alertes.length ? '<details class="message message-info petit"><summary><strong>' + pluriel(alertes.length, "point à vérifier", "points à vérifier") + "</strong> (n’empêchent pas d’enregistrer)</summary><ul>" + alertes.map((x) => "<li>" + esc(x.texte) + "</li>").join("") + "</ul></details>" : "");
+      (alertes.length ? '<details class="message message-info petit"><summary><strong>' + pluriel(alertes.length, "point à vérifier", "points à vérifier") + "</strong> (n’empêchent pas d’enregistrer)</summary><ul>" + alertes.map((x) => "<li>" + esc(x.texte) + "</li>").join("") + "</ul></details>" : ""));
+    if (zone.dataset.html !== html) { zone.innerHTML = html; zone.dataset.html = html; }
   }
 
   // ---------- Tableau des candidats ----------
@@ -2357,6 +2375,83 @@
   }
 
   function rangTxt(n) { return n === 1 ? "1er" : n + "e"; }
+
+  // ---------- Tri des colonnes du tableau des candidats ----------
+  // Le tri lit les valeurs en cours de saisie et réordonne les lignes sans rien enregistrer.
+  // Les cases vides vont toujours en bas.
+  function thTri(col, libelle, classe, titre) {
+    const t = S.triCandidats || {};
+    const actif = t.col === col;
+    return '<th' + (classe ? ' class="' + classe + '"' : "") + (titre ? ' title="' + esc(titre) + '"' : "") + ' aria-sort="' + (actif ? (t.sens > 0 ? "ascending" : "descending") : "none") + '">' +
+      '<button type="button" class="tri" data-action="tri-candidats" data-col="' + col + '">' + libelle + '<span aria-hidden="true">' + (actif ? (t.sens > 0 ? " ▲" : " ▼") : " ↕") + "</span></button></th>";
+  }
+  const ORDRE_STATUTS = { officiel: 0, declare: 1, pressenti: 2, non_retenu: 3, retire: 4 };
+  function valeurTri(tr, col) {
+    const el = tr.querySelector('[data-tab="' + col + '"]');
+    if (!el) return null;
+    const v = String(el.value).trim();
+    if (v === "") return null;
+    if (col === "statut") return ORDRE_STATUTS[v];
+    if (el.tagName === "SELECT") return norm(el.options[el.selectedIndex].text);
+    if (col === "date_declaration" || col === "date_retrait") {
+      const m = v.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      return m ? m[3] + m[2] + m[1] : v;
+    }
+    if (el.type === "number") { const n = Number(v.replace(",", ".")); return isFinite(n) ? n : null; }
+    return norm(v);
+  }
+  function trierTableau() {
+    const t = S.triCandidats;
+    const tbody = app.querySelector(".tableau-candidats tbody");
+    if (!t || !tbody) return;
+    const lignes = Array.from(tbody.querySelectorAll("tr[data-ligne-cand]"));
+    lignes.map((tr, i) => ({ tr: tr, v: valeurTri(tr, t.col), i: i }))
+      .sort((a, b) => {
+        if (a.v === null && b.v === null) return a.i - b.i;
+        if (a.v === null) return 1;
+        if (b.v === null) return -1;
+        return (a.v < b.v ? -1 : a.v > b.v ? 1 : 0) * t.sens || a.i - b.i;
+      })
+      .forEach((x) => tbody.appendChild(x.tr));
+    app.querySelectorAll(".tableau-candidats th[aria-sort]").forEach((th) => {
+      const b = th.querySelector("[data-col]");
+      const actif = b && b.dataset.col === t.col;
+      th.setAttribute("aria-sort", actif ? (t.sens > 0 ? "ascending" : "descending") : "none");
+      const fl = b && b.querySelector("span");
+      if (fl) fl.textContent = actif ? (t.sens > 0 ? " ▲" : " ▼") : " ↕";
+    });
+  }
+
+  // ---------- Correction automatique des statuts ----------
+  // Une fois la liste officielle publiée : 500 parrainages ou plus → « Officiel », sinon → « Non retenu ».
+  // Tous les candidats sauf les « Retiré ». Les scores ne sont jamais modifiés. Rien n'est enregistré :
+  // les lignes changées sont surlignées, à vérifier avant « Enregistrer le tableau ».
+  const LIBELLES_STATUTS = { declare: "Déclaré", pressenti: "Pressenti", officiel: "Officiel", non_retenu: "Non retenu", retire: "Retiré" };
+  function statutAttendu(tr) {
+    if (tr.classList.contains("a-supprimer")) return null;
+    const sel = tr.querySelector('[data-tab="statut"]');
+    const nomEl = tr.querySelector('[data-tab="nom"]');
+    if (!sel || !nomEl || !nomEl.value.trim() || sel.value === "retire") return null;
+    const p = tr.querySelector('[data-tab="parrainages"]');
+    const n = p && p.value !== "" ? Number(p.value) : null;
+    const cible = n !== null && n >= 500 ? "officiel" : "non_retenu";
+    return cible === sel.value ? null : cible;
+  }
+  function corrigerStatuts() {
+    const bilan = { officiel: [], non_retenu: [] };
+    app.querySelectorAll("[data-ligne-cand]").forEach((tr) => {
+      const cible = statutAttendu(tr);
+      if (!cible) return;
+      const sel = tr.querySelector('[data-tab="statut"]');
+      if (!tr.dataset.statutAvant) tr.dataset.statutAvant = sel.value;
+      sel.value = cible;
+      tr.className = tr.className.replace(/\bstatut-\w+/, "statut-" + cible);
+      tr.classList.add("corrige-auto");
+      bilan[cible].push(tr.querySelector('[data-tab="nom"]').value.trim());
+    });
+    S.correctionStatuts = bilan;
+    return bilan;
+  }
 
   function ligneCandidat(c, nouveau) {
     const val = (v) => (v === null || v === undefined ? "" : v);
@@ -2435,10 +2530,11 @@
       '<p class="petit discret">Le tableau défile dans son cadre : l’en-tête et le nom du candidat restent visibles. Pour faire défiler de côté : la barre sous le tableau, Maj + molette, ou le pavé tactile.</p>' +
       '<div class="defile defile-tableau"><table class="admin-table tableau-candidats"><thead>' +
       '<tr class="groupes"><th class="controle"></th><th class="nom"></th><th colspan="6"></th><th colspan="2">Parrainages</th><th colspan="2">1er tour</th><th colspan="2">2nd tour</th><th></th></tr>' +
-      '<tr><th class="controle" title="Contrôles"><span class="visuellement-cache">Contrôles</span></th><th class="nom">Candidat</th><th>Parti</th><th>Statut</th><th>Bord</th><th>Déclaré le</th><th>Retiré le</th><th>Rallié à</th>' +
-      '<th class="num" title="Nombre de parrainages validés par le Conseil constitutionnel">Nombre</th><th class="num" title="Cote du pari oui ou non des 500 signatures, de 1 à 99 %">Cote 500 sig. %</th>' +
-      '<th class="num" title="Moyenne des sondages : sert à calculer les cotes du 1er tour">Sondage % <small>(cotes)</small></th><th class="num" title="Résultat officiel, en % des exprimés">Résultat %</th>' +
-      '<th class="num" title="Moyenne des sondages : sert à calculer la cote de l’élu">Sondage % <small>(cotes)</small></th><th class="num" title="Résultat officiel, en % des exprimés">Résultat %</th><th></th>' +
+      '<tr><th class="controle" title="Contrôles"><span class="visuellement-cache">Contrôles</span></th>' +
+      thTri("nom", "Candidat", "nom") + thTri("parti", "Parti") + thTri("statut", "Statut") + thTri("bord", "Bord") + thTri("date_declaration", "Déclaré le") + thTri("date_retrait", "Retiré le") + thTri("rallie_a", "Rallié à") +
+      thTri("parrainages", "Nombre", "num", "Nombre de parrainages validés par le Conseil constitutionnel") + thTri("cote_parrainages", "Cote 500 sig. %", "num", "Cote du pari oui ou non des 500 signatures, de 1 à 99 %") +
+      thTri("intention_t1", "Sondage % <small>(cotes)</small>", "num", "Moyenne des sondages : sert à calculer les cotes du 1er tour") + thTri("score_t1", "Résultat %", "num", "Résultat officiel, en % des exprimés") +
+      thTri("intention_t2", "Sondage % <small>(cotes)</small>", "num", "Moyenne des sondages : sert à calculer la cote de l’élu") + thTri("score_t2", "Résultat %", "num", "Résultat officiel, en % des exprimés") + "<th></th>" +
       "</tr></thead><tbody>" + liste.map((c) => ligneCandidat(c, false)).join("") +
       '</tbody><tfoot><tr><th class="controle"></th><th class="nom">Total</th><th colspan="8"></th>' +
       ["intention_t1", "score_t1", "intention_t2", "score_t2"].map((k) => '<th class="num" data-total="' + k + '">' + pctTxt(somme(k)) + "</th>").join("") + "<th></th></tr></tfoot></table></div>";
@@ -3214,6 +3310,18 @@
       await chargerEtat(true);
       notifier("Merci ! Nos 847 partenaires vous remercient chaleureusement.", false, { duree: 5000 });
       vueProfil();
+    },
+    "tri-candidats": (el) => {
+      const col = el.dataset.col;
+      const t = S.triCandidats || {};
+      S.triCandidats = { col: col, sens: t.col === col ? -t.sens : 1 };
+      trierTableau();
+    },
+    "corriger-statuts": () => {
+      const b = corrigerStatuts();
+      majControlesTableau();
+      filtrerTableau();
+      notifier(pluriel(b.officiel.length + b.non_retenu.length, "statut corrigé", "statuts corrigés") + " : " + b.officiel.length + " en « Officiel », " + b.non_retenu.length + " en « Non retenu ». Rien n’est enregistré : vérifie puis enregistre.", false, { succes: true, duree: 7000 });
     },
     "tri-paris": (el) => {
       const col = el.dataset.col;
