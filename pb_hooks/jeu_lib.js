@@ -5,8 +5,10 @@ const TYPES = ["choix", "oui_non", "classement", "estimation", "vote", "scores",
 const PHASES = ["campagne", "parrainages", "premier_tour", "second_tour"];
 const STATUTS_CANDIDAT = ["declare", "pressenti", "officiel", "non_retenu", "retire"];
 
-// Points gagnés par le vainqueur d'un duel. Le perdant ne perd rien. Un joueur lance un seul duel par pari.
+// Duels, valeurs par défaut : points gagnés par le vainqueur, points perdus par le perdant.
+// Réglables par l'admin (reglages, clé « duels »). Un joueur lance un seul duel par pari.
 const BONUS_DUEL = 20;
+const PERTE_DUEL = 0;
 // Une réponse rapporte au plus ce nombre de points (avant coefficient) : au-delà, le classement
 // se jouerait à la loterie sur les outsiders à 1 ou 2 %. Le plafond s'applique sous 3,4 % environ.
 const PLAFOND_POINTS = 300;
@@ -901,7 +903,29 @@ function issueDuel(duel, pariEtat, pointsDe, aParie) {
 
 // ---------- Classement, évolution et trophées ----------
 
-function classementComplet(joueurs, guildes, paris, pronos, duels) {
+// Règles des duels : { gain, perte }, réglées par l'admin.
+function lireReglesDuels(app) {
+  let rec = null;
+  try { rec = app.findFirstRecordByFilter("reglages", "cle = 'duels'"); } catch (err) { rec = null; }
+  const v = rec ? lireJSON(rec, "valeur", {}) || {} : {};
+  const n = (x, d) => (x === undefined || x === null || x === "" || !isFinite(Number(x)) ? d : Math.max(0, Math.round(Number(x))));
+  return { gain: n(v.gain, BONUS_DUEL), perte: n(v.perte, PERTE_DUEL) };
+}
+
+function ecrireReglesDuels(app, regles) {
+  let rec = null;
+  try { rec = app.findFirstRecordByFilter("reglages", "cle = 'duels'"); } catch (err) { rec = null; }
+  if (!rec) {
+    rec = new Record(app.findCollectionByNameOrId("reglages"));
+    rec.set("cle", "duels");
+  }
+  rec.set("valeur", regles);
+  app.save(rec);
+}
+
+function classementComplet(joueurs, guildes, paris, pronos, duels, regles) {
+  const gain = regles ? regles.gain : BONUS_DUEL;
+  const perte = regles ? regles.perte : PERTE_DUEL;
   const maintenant = Date.now();
   const parisParId = {};
   paris.forEach((p) => { parisParId[p.id] = p; });
@@ -929,18 +953,23 @@ function classementComplet(joueurs, guildes, paris, pronos, duels) {
     pointsParPari[pr.pari][pr.joueur] = pr.points;
   });
 
-  // Bonus des duels gagnés, compté avec le pari du duel.
+  // Duels : le gagnant gagne des points, le perdant peut en perdre ; comptés avec le pari du duel.
   const bonusParPari = {};
+  const ajouter = (id, pari, v) => {
+    if (!v || totaux[id] === undefined) return;
+    totaux[id] += v;
+    parPhase[id][pari.phase] = (parPhase[id][pari.phase] || 0) + v;
+    if (!bonusParPari[pari.id]) bonusParPari[pari.id] = {};
+    bonusParPari[pari.id][id] = (bonusParPari[pari.id][id] || 0) + v;
+  };
   duels.forEach((d) => {
     const pari = parisParId[d.pari];
     if (!pari || pari.statut !== "resolu") return;
     const pts = pointsParPari[d.pari] || {};
     const issue = issueDuel(d, "resolu", (id) => pts[id] || 0, (id) => pts[id] !== undefined);
-    if (issue.statut !== "termine" || totaux[issue.gagnant] === undefined) return;
-    totaux[issue.gagnant] += BONUS_DUEL;
-    parPhase[issue.gagnant][pari.phase] = (parPhase[issue.gagnant][pari.phase] || 0) + BONUS_DUEL;
-    if (!bonusParPari[d.pari]) bonusParPari[d.pari] = {};
-    bonusParPari[d.pari][issue.gagnant] = (bonusParPari[d.pari][issue.gagnant] || 0) + BONUS_DUEL;
+    if (issue.statut !== "termine") return;
+    ajouter(issue.gagnant, pari, gain);
+    ajouter(issue.gagnant === d.lanceur ? d.adversaire : d.lanceur, pari, -perte);
   });
 
   const listeJoueurs = joueurs
@@ -2416,7 +2445,7 @@ function duelDepuisRecord(d) {
 }
 
 module.exports = {
-  TYPES, PHASES, STATUTS_CANDIDAT, PLAFOND_POINTS, BONUS_DUEL, BORDS,
+  TYPES, PHASES, STATUTS_CANDIDAT, PLAFOND_POINTS, BONUS_DUEL, PERTE_DUEL, lireReglesDuels, ecrireReglesDuels, BORDS,
   lireJSON, dateMs, versISO, erreur,
   pariDepuisRecord, pronoDepuisRecord, joueurDepuisRecord,
   etatPari, estDevoile, pointsProba, calculerPoints,

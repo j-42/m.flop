@@ -66,7 +66,12 @@
   const LIENS_AUTO = { desistement: "du premier retrait", candidature: "de la première déclaration" };
   // Bords politiques, pour les sons. Doit rester égal à BORDS dans pb_hooks/jeu_lib.js.
   const BORDS = { extreme_gauche: "Extrême gauche", gauche: "Gauche", ecolo: "Écologiste", centre: "Centre", droite: "Droite", extreme_droite: "Extrême droite", autre: "Autre" };
-  const BONUS_DUEL = 20;
+  // Points d'un duel, réglés par l'admin (onglet Paris) : gagnés par le vainqueur, perdus par le perdant.
+  function gainDuel() { return S.etat && S.etat.reglesDuels ? S.etat.reglesDuels.gain : 20; }
+  function perteDuel() { return S.etat && S.etat.reglesDuels ? S.etat.reglesDuels.perte : 0; }
+  function texteReglesDuel() {
+    return "gagne " + gainDuel() + " points de bonus" + (perteDuel() ? ", et le perdant en perd " + perteDuel() : ", et le perdant ne perd rien");
+  }
   const COULEURS_COURBES = ["#3A6FB0", "#2E8B8B", "#C9930F", "#7A4FA3", "#5E8C3A"];
 
   const ICONES = {
@@ -1430,7 +1435,7 @@
     const joueurs = parId(e.joueurs);
     const mes = p.duels || [];
     let html = '<div class="section-titre"><h2>Duels</h2></div>';
-    html += '<p class="discret petit">Tu peux lancer un seul duel par pari : choisis bien ton adversaire. Celui de vous deux qui marque le plus de points sur ce pari gagne ' + BONUS_DUEL + ' points de bonus, le perdant ne perd rien. Si l’un de vous deux n’a pas parié, le duel est annulé.</p>';
+    html += '<p class="discret petit">Tu peux lancer un seul duel par pari : choisis bien ton adversaire. Celui de vous deux qui marque le plus de points sur ce pari ' + texteReglesDuel() + '. Si l’un de vous deux n’a pas parié, le duel est annulé.</p>';
     if (mes.length) {
       html += '<ul class="barres" style="margin-bottom:1rem">' + mes.map((d) => {
         const autre = d.lanceur === e.moi.id ? d.adversaire : d.lanceur;
@@ -1441,7 +1446,7 @@
         if (d.statut === "termine") {
           const mesPts = d.lanceur === e.moi.id ? d.pointsLanceur : d.pointsAdversaire;
           const sesPts = d.lanceur === e.moi.id ? d.pointsAdversaire : d.pointsLanceur;
-          issue = (d.gagnant === e.moi.id ? "Gagné " : "Perdu ") + nb(mesPts) + " à " + nb(sesPts) + (d.gagnant === e.moi.id ? ", +" + BONUS_DUEL + " points" : "");
+          issue = (d.gagnant === e.moi.id ? "Gagné " : "Perdu ") + nb(mesPts) + " à " + nb(sesPts) + (d.gagnant === e.moi.id ? ", +" + gainDuel() + " points" : perteDuel() ? ", −" + perteDuel() + " points" : "");
         }
         return '<li class="ligne entre carte" style="padding:.625rem .875rem"><span>Toi contre <strong>' + esc(nom) + "</strong>" +
           (d.lanceur === e.moi.id ? "" : ' <span class="discret petit">(il t’a défié)</span>') + "</span><strong>" + esc(issue) + "</strong></li>";
@@ -1710,7 +1715,7 @@
       "<p>Les points sont calculés quand l’admin saisit le résultat officiel. Si un résultat est corrigé, les points de tout le monde sont recalculés automatiquement.</p></section>" +
 
       '<section id="r-duels"><h2>Les duels</h2>' +
-      "<p>Sur un pari ouvert, tu peux défier un autre joueur. Tu ne lances qu’un seul duel par pari, mais les autres peuvent te défier autant qu’ils veulent. Une fois le résultat connu, celui de vous deux qui a marqué le plus de points sur ce pari gagne le duel et " + BONUS_DUEL + " points de bonus. Le perdant ne perd rien. À points égaux, c’est un match nul, sans bonus. Si l’un de vous deux n’a pas parié, le duel est annulé et ne compte pour personne. Les duels gagnés comptent aussi pour le trophée du Duelliste.</p></section>" +
+      "<p>Sur un pari ouvert, tu peux défier un autre joueur. Tu ne lances qu’un seul duel par pari, mais les autres peuvent te défier autant qu’ils veulent. Une fois le résultat connu, celui de vous deux qui a marqué le plus de points sur ce pari gagne le duel et " + gainDuel() + " points de bonus. " + (perteDuel() ? "Le perdant perd " + perteDuel() + " points." : "Le perdant ne perd rien.") + " À points égaux, c’est un match nul, sans bonus ni perte. Si l’un de vous deux n’a pas parié, le duel est annulé et ne compte pour personne. Les duels gagnés comptent aussi pour le trophée du Duelliste.</p></section>" +
 
       '<section id="r-guildes"><h2>Les guildes</h2>' +
       "<p>À l’inscription, chaque joueur choisit sa guilde. Ensuite, seul l’admin du jeu peut la changer. Le classement des guildes se fait sur la moyenne des points de leurs membres : une petite guilde a autant de chances qu’une grande. Le classement général reste individuel.</p></section>" +
@@ -1866,6 +1871,13 @@
         (p.etat === "ouvert" ? '<button type="button" class="bouton bouton-petit bouton-clair" data-action="clore-pari" data-pari="' + esc(p.id) + '">Clore</button> ' : "") +
         (p.etat === "clos" || p.etat === "resolu" ? '<a class="bouton bouton-petit' + (p.etat === "clos" && !resultatDuTableau(p) ? " bouton-rouge" : " bouton-clair") + '" href="#/admin/resultat/' + esc(p.id) + '">' + (resultatDuTableau(p) ? "Voir le résultat" : "Résultat") + "</a>" : "") + "</td></tr>"
       ).join("") + "</tbody></table></div>";
+    const rd = e.reglesDuels || { gain: 20, perte: 0 };
+    html += '<div class="carte" style="margin-top:2rem"><h3 style="margin-top:0">Duels</h3>' +
+      '<p class="petit discret">Une fois le pari résolu, le joueur qui a le plus de points sur ce pari gagne le duel. À égalité, rien ne bouge. Ces réglages s’appliquent à tous les duels, y compris ceux déjà joués : le classement est recalculé tout de suite. Avec une perte, un joueur peut reculer au classement après un duel perdu.</p>' +
+      '<div class="ligne" style="align-items:flex-end;gap:1rem">' +
+      '<label class="champ" style="margin:0;max-width:14rem"><span>Points gagnés par le gagnant</span><input type="number" min="0" max="300" step="1" value="' + esc(rd.gain) + '" data-regle-duel="gain"></label>' +
+      '<label class="champ" style="margin:0;max-width:14rem"><span>Points perdus par le perdant</span><input type="number" min="0" max="300" step="1" value="' + esc(rd.perte) + '" data-regle-duel="perte"><small>0 : le perdant ne perd rien.</small></label>' +
+      '<button type="button" class="bouton bouton-petit" data-action="regles-duels">Enregistrer</button></div></div>';
     html += '<div class="carte carte-danger" style="margin-top:2rem"><h3 style="margin-top:0">Remise à zéro des tests</h3>' +
       '<p class="petit">Efface tous les paris des joueurs, tous les duels, tous les points et tous les résultats. Les paris repassent en attente de résultat ; leurs cotes redeviennent modifiables. Les trois cases d’avancement du tableau des candidats sont décochées, sinon les paris reliés seraient aussitôt résolus de nouveau. ' +
       "Sont gardés : les paris eux-mêmes, les candidats et les chiffres du tableau, les joueurs, les guildes et les invitations. À faire avant d’ouvrir le jeu pour de vrai. Pour un seul pari : sa page Modifier, « Effacer les paris des joueurs ».</p>" +
@@ -3178,7 +3190,7 @@
       await api("/api/jeu/duel", { method: "POST", body: { pari: p.id, adversaire: sel.value } });
       await chargerEtat(true);
       Son.carillon();
-      notifier("Duel lancé contre " + sel.options[sel.selectedIndex].text + ".");
+      notifier("Duel lancé contre " + sel.options[sel.selectedIndex].text + " : +" + gainDuel() + " points si tu gagnes" + (perteDuel() ? ", −" + perteDuel() + " si tu perds." : ", rien à perdre."), false, { duree: 5000 });
       vuePari(p.id);
     },
     deconnexion: () => {
@@ -3427,6 +3439,22 @@
       majControlesTableau();
       filtrerTableau();
       notifier(pluriel(b.officiel.length + b.non_retenu.length, "statut corrigé", "statuts corrigés") + " : " + b.officiel.length + " en « Officiel », " + b.non_retenu.length + " en « Non retenu ». Rien n’est enregistré : vérifie puis enregistre.", false, { succes: true, duree: 7000 });
+    },
+    "regles-duels": async (el) => {
+      const val = (k) => app.querySelector('[data-regle-duel="' + k + '"]').value;
+      const gain = val("gain"), perte = val("perte");
+      if (!confirm("Duels : le gagnant gagne " + gain + " points, le perdant " + (Number(perte) ? "perd " + perte + " points" : "ne perd rien") + ".\n\nÇa s’applique à tous les duels, y compris ceux déjà joués : le classement change tout de suite. Enregistrer ?")) return;
+      el.disabled = true;
+      try {
+        await api("/api/jeu/admin/regles-duels", { method: "POST", body: { gain: gain, perte: perte } });
+        invalider();
+        S.classement = null;
+        await chargerEtat(true);
+        notifier("Règles des duels enregistrées.", false, { succes: true });
+        vueAdmin("paris");
+      } finally {
+        el.disabled = false;
+      }
     },
     "tri-paris": (el) => {
       const col = el.dataset.col;

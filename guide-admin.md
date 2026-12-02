@@ -301,7 +301,7 @@ Saisis le résultat du 2nd tour des deux finalistes (total 100 %), le vote blanc
 | Top | Par nom : bonne place 30, mal placé 10, plus pour un score donné 20 moins 10 par point d'écart. Valeurs réglables dans le pari |
 | Mon vote | Sans points |
 
-Le coefficient du pari multiplie le total. Le vainqueur d'un duel reçoit 20 points de bonus. Un duel où l'un des deux n'a pas parié est annulé.
+Le coefficient du pari multiplie le total. Duels : le vainqueur gagne des points de bonus et le perdant peut en perdre, selon la carte **Duels** de l'onglet **Paris** (20 et 0 par défaut). Ce réglage s'applique à tous les duels, y compris ceux déjà joués : le classement change tout de suite. Un duel à égalité ne rapporte rien ; un duel où l'un des deux n'a pas parié est annulé.
 
 ## Guildes et fausses pubs
 

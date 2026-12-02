@@ -139,6 +139,7 @@ routerAdd("GET", "/api/jeu/etat", (e) => {
     // Chaque joueur ne voit que les pubs de sa propre guilde.
     // Préférence « pubs personnalisées » (par défaut) : les pubs de sa guilde ; sinon celles de toutes les guildes.
     pubs: e.auth.getBool("pubs_generales") ? lib.pubsDesGuildes($app) : lib.pubsDesGuildes($app, moi.guilde),
+    reglesDuels: lib.lireReglesDuels($app),
     serveur: new Date().toISOString(),
   });
 }, $apis.requireAuth("users"));
@@ -259,7 +260,7 @@ routerAdd("GET", "/api/jeu/classement", (e) => {
   const paris = lib.tous("paris", "statut != 'brouillon'", "cloture").map(lib.pariDepuisRecord);
   const pronos = lib.tous("pronos").map(lib.pronoDepuisRecord);
   const duels = lib.tous("duels").map(lib.duelDepuisRecord);
-  return e.json(200, lib.classementComplet(joueurs, guildes, paris, pronos, duels));
+  return e.json(200, lib.classementComplet(joueurs, guildes, paris, pronos, duels, lib.lireReglesDuels($app)));
 }, $apis.requireAuth("users"));
 
 // =====================================================================
@@ -415,6 +416,22 @@ routerAdd("POST", "/api/jeu/admin/libres-valider", (e) => {
     if (p.statut === "resolu") n = lib.recalculerPoints(tx, rec);
   });
   return e.json(200, { ok: true, recalcules: n });
+}, $apis.requireAuth("users"));
+
+// Règles des duels : points gagnés par le vainqueur, points perdus par le perdant. S'appliquent à tous les duels,
+// y compris ceux déjà joués : le classement est recalculé à chaque affichage.
+routerAdd("POST", "/api/jeu/admin/regles-duels", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const b = e.requestInfo().body || {};
+  const lire = (x, quoi) => {
+    const v = Number(String(x === undefined || x === null ? "" : x).replace(",", "."));
+    if (String(x).trim() === "" || !isFinite(v) || v < 0 || v > 300 || Math.round(v) !== v) throw new BadRequestError(quoi + " : un nombre entier de 0 à 300.");
+    return v;
+  };
+  const regles = { gain: lire(b.gain, "Points du gagnant"), perte: lire(b.perte, "Points perdus par le perdant") };
+  lib.ecrireReglesDuels($app, regles);
+  return e.json(200, Object.assign({ ok: true }, regles));
 }, $apis.requireAuth("users"));
 
 // Rouvrir un pari clos par erreur, jusqu'à une nouvelle date de clôture.

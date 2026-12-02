@@ -87,6 +87,7 @@ Les relations de `pronos`, `historique` et `duels` vers `paris` et `users` sont 
 | Clé | Contenu |
 |---|---|
 | `scrutin` | `liste_officielle`, `resultats_t1`, `resultats_t2` (booléens, les trois cases d'avancement) ; `t1` et `t2` : `{ abstention, blanc }` ; `sondage` : informations du dernier import des sondages |
+| `duels` | `{ gain, perte }` : points du gagnant et du perdant d'un duel |
 | `cache_cotes` | Dernier résultat de la simulation des cotes du 1er tour, avec la signature des données d'entrée |
 | `import_ignores` | Noms des candidats supprimés du tableau, que l'import des candidats ne rajoute pas |
 
@@ -184,7 +185,7 @@ Autres éléments de `main.pb.js` :
 - Paris sans cote (désistement, candidature, entartage) : `config.points_fixes`.
 - Estimations, scores, nombres, ralliements, top : barèmes de proximité décrits dans `pointsBruts`.
 - Points finaux : `round(pointsBruts × coef)`. `recalculerPoints` recalcule tous les pronos d'un pari ; tout changement de résultat passe par lui.
-- Duel : un par joueur et par pari. Le vainqueur, celui qui a le plus de points sur ce pari, gagne `BONUS_DUEL` (20). Le perdant ne perd rien. Un duel est annulé si l'un des deux n'a pas parié.
+- Duel : un par joueur et par pari. Le vainqueur, celui qui a le plus de points sur ce pari, gagne `gain` points ; le perdant perd `perte` points. Les deux valeurs viennent de `reglages`, clé `duels` (`lireReglesDuels`, 20 et 0 par défaut), réglées par la route `admin/regles-duels` et envoyées au client dans `etat.reglesDuels`. Elles s'appliquent à tous les duels, car le classement est recalculé à chaque appel. Un duel est annulé si l'un des deux n'a pas parié.
 - Classement, grades et trophées : `classementComplet` et `calculerTrophees`. Les grades et leurs seuils sont dans `config.js`.
 - Le texte des règles affiché aux joueurs (page Règles, `app.js`) doit décrire ces calculs.
 

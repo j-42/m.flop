@@ -9,14 +9,17 @@ window.JEU = {
   // L'image d'accueil, la musique de fond et les sons se gèrent dans l'administration, onglet Médias.
 
   // Les grades de la carrière politique : nom, points nécessaires, icône.
+  // Repères : catalogue de départ et un pari ponctuel (sondage ou autre) toutes les deux semaines jusqu'au
+  // 2nd tour. Un joueur moyen finit vers 2 000 à 2 500 points, un très bon joueur vers 3 500.
+  // Les écarts grandissent : les premiers grades viennent vite, la présidence se mérite.
   grades: [
     ["Militant de base", 0, "📣"],
-    ["Colleur d’affiches", 50, "🪣"],
-    ["Conseiller municipal", 100, "🪑"],
-    ["Maire", 200, "🎗️"],
-    ["Député", 350, "🏛️"],
-    ["Ministre", 550, "💼"],
-    ["Président", 800, "👑"],
+    ["Colleur d’affiches", 150, "🪣"],
+    ["Conseiller municipal", 400, "🪑"],
+    ["Maire", 800, "🎗️"],
+    ["Député", 1400, "🏛️"],
+    ["Ministre", 2200, "💼"],
+    ["Président", 3200, "👑"],
   ],
 
   // Les grandes étapes du jeu, dans l'ordre.
