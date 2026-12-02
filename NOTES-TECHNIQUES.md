@@ -138,6 +138,7 @@ Toutes les routes sont dans `main.pb.js`. Les routes joueur exigent un compte co
 | `GET /api/jeu/medias` | Public : adresses de l'image d'accueil, de la musique, des sons « Valider » et des sons par bord |
 | `POST admin/pari` | Créer ou modifier un pari |
 | `POST admin/clore` | Clôture anticipée, à maintenant ou à une date passée |
+| `POST admin/rouvrir` | `{ pari, cloture }` : rouvre un pari clos ou résolu jusqu'à une date future ; retire résultat et points, rétablit la dernière réponse de chaque joueur depuis `historique` (`rouvrir`) |
 | `POST admin/resoudre`, `POST admin/annuler-resultat` | Résultat d'un pari non relié ou de l'entartage |
 | `GET admin/apercu-resultat` | Résultat que le tableau donne pour un pari relié, sans rien enregistrer |
 | `POST admin/supprimer-pari` | Suppression ; `forcer: true` exigé s'il existe des pronos |

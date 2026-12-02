@@ -191,6 +191,16 @@ Un pari se ferme de trois façons.
 
 **À une date passée**, depuis la page de modification du pari, rubrique **Clôture anticipée** : pour le jour d'un entartage, par exemple. On peut aussi avancer la date de clôture dans le formulaire du pari.
 
+### Rouvrir un pari clos par erreur
+
+Dans la page **Modifier** d'un pari clos ou résolu, le bloc **Rouvrir le pari** le rouvre jusqu'à une nouvelle date de clôture, dans le futur. Une confirmation est demandée.
+
+- Le résultat et les points du pari sont retirés ; le classement, les duels et les trophées sont recalculés.
+- Chaque joueur retrouve sa dernière réponse, même donnée après la clôture fautive : le retour arrière des réponses est annulé.
+- Les cotes restent figées.
+- Pendant la clôture, les paris de tout le monde étaient visibles : les joueurs ont pu les voir avant de modifier les leurs.
+- Pour un pari relié au tableau (désistement, candidature, scrutin), le tableau décide toujours du résultat : si la donnée qui l'a clos ou résolu est toujours dans le tableau, corrige d'abord le tableau, sinon le pari sera résolu de nouveau à sa clôture avec ce même résultat.
+
 ### Le retour arrière des réponses
 
 Chaque réponse d'un joueur est enregistrée avec sa date dans l'historique. Quand la clôture est fixée dans le passé, que ce soit par un retrait, une déclaration ou une clôture anticipée, le jeu applique deux règles :

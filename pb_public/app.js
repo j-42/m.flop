@@ -1961,6 +1961,18 @@
         '<div class="grille-2">' + champDate("cloture_anticipee", "Clore à", ed.cloture_anticipee, "Maintenant, ou une date passée.") +
         '<div class="champ"><span>&nbsp;</span><button type="button" class="bouton bouton-clair" data-action="clore-anticipee">Clore le pari</button></div></div></fieldset>';
     }
+    if (pariEnregistre && (pariEnregistre.etat === "clos" || pariEnregistre.etat === "resolu")) {
+      if (!ed.reouverture) {
+        const d = new Date(maintenant() + 7 * 86400000);
+        d.setHours(20, 0, 0, 0);
+        ed.reouverture = d.toISOString();
+      }
+      html += '<fieldset><legend>Rouvrir le pari</legend><p class="petit discret">Pour un pari clos par erreur. Il redevient ouvert jusqu’à la nouvelle date de clôture. ' +
+        "Son résultat et ses points sont retirés, et chaque joueur retrouve sa dernière réponse, même donnée après la clôture fautive. " +
+        "Attention : pendant qu’il était clos, les paris de tout le monde étaient visibles.</p>" +
+        '<div class="grille-2">' + champDate("reouverture", "Nouvelle clôture", ed.reouverture, "Une date dans le futur.") +
+        '<div class="champ"><span>&nbsp;</span><button type="button" class="bouton bouton-clair" data-action="rouvrir-pari">Rouvrir le pari</button></div></div></fieldset>';
+    }
     if (ed.id && ed.nbParieurs) {
       html += '<fieldset><legend>Paris des joueurs</legend><p class="petit discret">' + pluriel(ed.nbParieurs, "joueur a", "joueurs ont") + " parié sur ce pari. Pour repartir de zéro après des tests : leurs paris, leurs duels et leurs points sur ce pari sont effacés, le résultat aussi, et le pari repasse en brouillon. Le type, le barème et les cotes redeviennent modifiables. Le pari lui-même est gardé.</p>" +
         '<button type="button" class="bouton bouton-clair" data-action="effacer-pronos">Effacer les paris des joueurs</button></fieldset>';
@@ -3483,6 +3495,26 @@
       await chargerEtat(true);
       notifier("Pari « " + p.titre + " » clos. " + texteBilan(res.bilan), false, { succes: true });
       vueAdmin("paris");
+    },
+    "rouvrir-pari": async (el) => {
+      const ed = S.edition;
+      const quand = ed.reouverture;
+      if (!quand || (ed.datesInvalides && ed.datesInvalides.reouverture)) throw new Error("Indique une date et une heure valides.");
+      if (!confirm("Rouvrir le pari « " + ed.titre + " » jusqu’au " + heure(dms(quand)) + " ?\n\nSon résultat et ses points sont retirés, et chaque joueur retrouve sa dernière réponse. Pendant la clôture, les paris de tout le monde étaient visibles.")) return;
+      el.disabled = true;
+      try {
+        const res = await api("/api/jeu/admin/rouvrir", { method: "POST", body: { pari: ed.id, cloture: quand } });
+        S.edition = null;
+        S.resolution = {};
+        S.apercus = {};
+        invalider();
+        await chargerEtat(true);
+        notifier("Pari « " + ed.titre + " » rouvert jusqu’au " + heure(dms(quand)) + "." + (res.retablis ? " " + pluriel(res.retablis, "réponse de joueur rétablie", "réponses de joueurs rétablies") + "." : ""), false, { succes: true });
+        location.hash = "#/admin/paris";
+      } catch (err) {
+        el.disabled = false;
+        throw err;
+      }
     },
     "clore-anticipee": async () => {
       const ed = S.edition;

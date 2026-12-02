@@ -415,6 +415,21 @@ routerAdd("POST", "/api/jeu/admin/libres-valider", (e) => {
   return e.json(200, { ok: true, recalcules: n });
 }, $apis.requireAuth("users"));
 
+// Rouvrir un pari clos par erreur, jusqu'à une nouvelle date de clôture.
+routerAdd("POST", "/api/jeu/admin/rouvrir", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const b = e.requestInfo().body || {};
+  const rec = lib.trouver("paris", "id = {:id}", { id: String(b.pari || "") });
+  if (!rec) throw new NotFoundError("Ce pari n’existe pas.");
+  let n = 0;
+  $app.runInTransaction((tx) => {
+    n = lib.rouvrir(tx, tx.findRecordById("paris", rec.id), String(b.cloture || ""));
+  });
+  lib.synchroniserParis($app);
+  return e.json(200, { ok: true, retablis: n });
+}, $apis.requireAuth("users"));
+
 routerAdd("POST", "/api/jeu/admin/clore", (e) => {
   const lib = require(`${__hooks}/jeu_lib.js`);
   lib.exigerAdmin(e);

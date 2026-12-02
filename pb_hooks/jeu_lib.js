@@ -2146,6 +2146,60 @@ function rembobiner(app, pariRec) {
   return n;
 }
 
+// Rouvre un pari clos par erreur, jusqu'à une nouvelle date de clôture (dans le futur).
+// Le résultat est retiré et les points retombent à 0. Chaque joueur retrouve sa dernière réponse,
+// même donnée après la clôture fautive (le rembobinage est annulé grâce à l'historique).
+// Renvoie le nombre de paris de joueurs rétablis.
+function rouvrir(app, pariRec, quand) {
+  const p = pariDepuisRecord(pariRec);
+  const maintenant = Date.now();
+  const t = dateMs(quand);
+  if (!t) throw erreur("Indique une nouvelle date de clôture valide.");
+  if (t <= maintenant + 60000) throw erreur("La nouvelle clôture doit être dans le futur.");
+  if (t <= dateMs(p.ouverture)) throw erreur("La nouvelle clôture doit être après l'ouverture du pari.");
+  if (p.statut === "brouillon") throw erreur("Ce pari est en brouillon : modifie simplement sa date de clôture.");
+  if (p.statut !== "resolu" && maintenant < dateMs(p.cloture)) throw erreur("Ce pari est encore ouvert : modifie simplement sa date de clôture.");
+  pariRec.set("cloture", new Date(t).toISOString());
+  pariRec.set("statut", "publie");
+  pariRec.set("resultat", null);
+  pariRec.set("resolu_le", "");
+  app.save(pariRec);
+  // Dernière réponse de chaque joueur d'après l'historique (null : pari retiré).
+  const parJoueur = {};
+  app.findRecordsByFilter("historique", "pari = {:p}", "le", 0, 0, { p: pariRec.id }).forEach((h) => {
+    const j = h.getString("joueur");
+    if (!parJoueur[j]) parJoueur[j] = { derniere: null, le: "", n: 0 };
+    const rep = lireJSON(h, "reponse", null);
+    parJoueur[j].derniere = rep;
+    parJoueur[j].le = h.getString("le");
+    if (rep) parJoueur[j].n++;
+  });
+  let n = 0;
+  Object.keys(parJoueur).forEach((j) => {
+    const d = parJoueur[j];
+    let prono = null;
+    try { prono = app.findFirstRecordByFilter("pronos", "pari = {:p} && joueur = {:j}", { p: pariRec.id, j: j }); } catch (err) { prono = null; }
+    if (!d.derniere) {
+      if (prono) { app.delete(prono); n++; }
+      return;
+    }
+    if (prono && stable(lireJSON(prono, "reponse", null)) === stable(d.derniere)) return;
+    if (!prono) {
+      prono = new Record(app.findCollectionByNameOrId("pronos"));
+      prono.set("joueur", j);
+      prono.set("pari", pariRec.id);
+    }
+    prono.set("reponse", d.derniere);
+    prono.set("parie_le", d.le);
+    prono.set("modifs", Math.max(0, d.n - 1));
+    prono.set("points", 0);
+    app.save(prono);
+    n++;
+  });
+  recalculerPoints(app, pariRec);
+  return n;
+}
+
 // Clôt un pari à une date donnée (maintenant par défaut), puis le résout s'il est relié au tableau.
 function clore(app, pariRec, quand) {
   const p = pariDepuisRecord(pariRec);
@@ -2364,7 +2418,7 @@ module.exports = {
   trouver, tous, exigerAdmin, stable, recalculerPoints,
   guildeDepuisRecord, candidatDepuisRecord, duelDepuisRecord,
   NOMS_TYPES, LIENS, nombreOuNull, ajusterSomme, cotesPremierTour, cotesSecondTour, moyennesSondages, rapprocher, slug,
-  ETAPE_DES_LIENS, controlesTableau, MEDIAS, EXTENSIONS_MEDIAS, lireMedias, recordMedia, infosPub, accepteNomLibre, pointsLibre, effacerPronosDuPari, lireIgnores, ecrireIgnores, ajouterIgnore,
+  ETAPE_DES_LIENS, controlesTableau, MEDIAS, EXTENSIONS_MEDIAS, lireMedias, recordMedia, infosPub, accepteNomLibre, pointsLibre, rouvrir, effacerPronosDuPari, lireIgnores, ecrireIgnores, ajouterIgnore,
   importerCandidats, calculerCotesParrainages, derniereCandidature, coteParrainages,
   renommerDansParis, etatTableau, lireScrutin, ecrireScrutin, donneesCandidat, contexteTableau, optionsReliees, synchroniserParis, cotesAffichees, importerSondages,
   debutJourParis, aujourdhuiParis, lireJour, enLiceA, pressentiA, premierEvenement, pointsProximite,
