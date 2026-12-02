@@ -17,7 +17,7 @@ Le tableau de bord `/_/` montre tous les pronos, y compris ceux des paris encore
 
 | Onglet | Contenu |
 |---|---|
-| Paris | La liste de tous les paris, avec leur état, triable par colonne (un clic sur l'en-tête trie, un second inverse). Boutons Modifier, Clore et Résultat. Création d'un nouveau pari |
+| Paris | La liste de tous les paris, avec leur état, triable par colonne (un clic sur l'en-tête trie, un second inverse). Boutons Modifier, Clore et Résultat. Création d'un nouveau pari. Cartes **Duels** (points du gagnant et du perdant) et **Remise à zéro des tests** |
 | Candidats | Le tableau unique des candidats : statuts, dates de déclaration et de retrait, ralliements, parrainages, sondages et résultats des deux tours. Les cases d'avancement du scrutin. Les contrôles. Les imports |
 | Guildes | Création et suppression des guildes, nom et couleur, fausses pubs et leurs réglages |
 | Médias | Image d'accueil, musique de fond, son « Valider mon pari » et sons des bords politiques |
@@ -291,7 +291,7 @@ Saisis le résultat du 2nd tour des deux finalistes (total 100 %), le vote blanc
 
 | Type | Calcul des points |
 |---|---|
-| Un seul choix | 10 ÷ probabilité de la réponse, au plus 300 points. Sans cote (désistement, candidature, entartage) : un nombre de points fixe par bonne réponse, 100 par défaut |
+| Un seul choix | 10 ÷ probabilité de la réponse, au plus 300 points. Sans cote (désistement, candidature, entartage) : un nombre de points fixe par bonne réponse, 100 par défaut ; un nom écrit par le joueur (candidature) : le double par défaut |
 | Oui ou non | Pour chaque bonne réponse, 10 ÷ probabilité de cette réponse ; la probabilité du non est le reste jusqu'à 100 % |
 | Classement | Bonne place : 10 ÷ probabilité ; présent mais mal placé : la moitié |
 | Estimation | 100 moins la pente fois l'écart, jamais sous 0 |
@@ -302,6 +302,10 @@ Saisis le résultat du 2nd tour des deux finalistes (total 100 %), le vote blanc
 | Mon vote | Sans points |
 
 Le coefficient du pari multiplie le total. Duels : le vainqueur gagne des points de bonus et le perdant peut en perdre, selon la carte **Duels** de l'onglet **Paris** (20 et 0 par défaut). Ce réglage s'applique à tous les duels, y compris ceux déjà joués : le classement change tout de suite. Un duel à égalité ne rapporte rien ; un duel où l'un des deux n'a pas parié est annulé.
+
+### Les grades de la carrière
+
+Les points totaux font monter chaque joueur en grade : Militant de base (0), Colleur d'affiches (150), Conseiller municipal (400), Maire (800), Député (1 400), Ministre (2 200), Président (3 200). Ces seuils sont réglés pour le catalogue de départ et un pari ponctuel toutes les deux semaines : un joueur moyen finit vers 2 000 à 2 500 points, un très bon joueur vers 3 500. Ils se changent dans `pb_public/config.js` (reconstruction de l'image) ; la page Règles et l'échelle de carrière suivent.
 
 ## Guildes et fausses pubs
 

@@ -276,7 +276,7 @@ Le texte de la page Règles (`app.js`), le guide d'administration et le README d
 
 ## 12. Tests
 
-`tests/scenario_api.py` vérifie de bout en bout les routes principales sur une instance locale vierge : comptes et invitations, droits, pari, clôture, résultat, points, nettoyage, contrôles du tableau, médias. Mode d'emploi dans [tests/LISEZMOI.md](tests/LISEZMOI.md). Il n'y a pas de test automatisé de l'interface. Les vérifications visuelles se font dans un navigateur, sur ordinateur et sur téléphone.
+`tests/parcours_complet.py` joue tout le jeu dans le temps (campagne, parrainages, deux tours, duels, corrections de l'admin, pubs, médias, guildes, remise à zéro) et vérifie les points obtenus. `tests/scenario_api.py` vérifie de bout en bout les routes principales sur une instance locale vierge : comptes et invitations, droits, pari, clôture, résultat, points, nettoyage, contrôles du tableau, médias. Mode d'emploi dans [tests/LISEZMOI.md](tests/LISEZMOI.md). Il n'y a pas de test automatisé de l'interface. Les vérifications visuelles se font dans un navigateur, sur ordinateur et sur téléphone.
 
 ## 13. Conventions
 

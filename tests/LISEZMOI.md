@@ -26,3 +26,14 @@ Le script ne tourne que sur une base vide : il s'arrête si un compte existe dé
 Variables : `FLOP_URL` (par défaut `http://127.0.0.1:8090`), `FLOP_MDP_TEST` (mot de passe des comptes de test créés par le script).
 
 Python 3, bibliothèque standard seulement. Code de sortie 0 si tout passe, 1 sinon.
+
+## parcours_complet.py
+
+Joue tout le jeu dans le temps, côté joueurs et côté admin, sur une instance vierge : comptes et invitations ; tableau des candidats ; campagne (pari à la main, prochain désistement, prochaine candidature avec nom écrit par le joueur) ; parrainages (liste officielle) ; 1er tour (podium, scores, abstention, « Mon vote ») ; 2nd tour (élu) ; duels et classement ; corrections de l'admin (barème, réouverture) ; pubs, médias et guildes ; remise à zéro. Le temps est simulé par l'ordre des actions : les paris sont ouverts, les joueurs parient, puis l'admin les clôt et saisit les résultats.
+
+```
+FLOP_URL=http://127.0.0.1:8091 python3 tests/parcours_complet.py
+```
+
+Avec `FLOP_SANS_RAZ=1`, la remise à zéro finale est sautée : les données restent pour vérifier les écrans dans un navigateur.
+

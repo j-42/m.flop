@@ -1435,7 +1435,10 @@
     const joueurs = parId(e.joueurs);
     const mes = p.duels || [];
     let html = '<div class="section-titre"><h2>Duels</h2></div>';
-    html += '<p class="discret petit">Tu peux lancer un seul duel par pari : choisis bien ton adversaire. Celui de vous deux qui marque le plus de points sur ce pari ' + texteReglesDuel() + '. Si l’un de vous deux n’a pas parié, le duel est annulé.</p>';
+    // L'explication pour lancer un duel n'a de sens que tant que le pari est ouvert (ou bientôt ouvert).
+    if (p.etat === "ouvert" || p.etat === "a_venir") {
+      html += '<p class="discret petit">Tu peux lancer un seul duel par pari : choisis bien ton adversaire. Celui de vous deux qui marque le plus de points sur ce pari ' + texteReglesDuel() + '. Si l’un de vous deux n’a pas parié, le duel est annulé.</p>';
+    }
     if (mes.length) {
       html += '<ul class="barres" style="margin-bottom:1rem">' + mes.map((d) => {
         const autre = d.lanceur === e.moi.id ? d.adversaire : d.lanceur;
@@ -1469,8 +1472,10 @@
           ? "Personne à défier pour l’instant : tu es le seul joueur inscrit."
           : "Personne d’autre à défier sur ce pari : tu as déjà un duel en cours avec chacun des autres joueurs.") + "</p>";
       }
+    } else if (p.etat === "a_venir") {
+      html += '<p class="discret">Les duels se lancent une fois le pari ouvert.</p>';
     } else if (!mes.length) {
-      html += '<p class="discret">Aucun duel sur ce pari.</p>';
+      html += '<p class="discret">Aucun duel pour toi sur ce pari.</p>';
     }
     return html;
   }
@@ -2837,7 +2842,10 @@
     if (resultatDuTableau(p)) {
       html += blocOuAdministre(lien);
       if (p.etat === "resolu") {
-        html += '<h2>Résultat appliqué</h2>' + resumeResultat(p, p.resultat) + '<p class="petit discret">Calculé depuis le tableau le ' + esc(jour(dms(p.resolu_le || p.cloture))) + ". " + pluriel(p.nbParieurs, "joueur a parié", "joueurs ont parié") + ". Pour le corriger, corrige le tableau : les points sont recalculés. Pour le retirer, décoche la case d’avancement correspondante.</p>";
+        html += '<h2>Résultat appliqué</h2>' + resumeResultat(p, p.resultat) + '<p class="petit discret">Calculé depuis le tableau le ' + esc(jour(dms(p.resolu_le || p.cloture))) + ". " + pluriel(p.nbParieurs, "joueur a parié", "joueurs ont parié") + ". Pour le corriger, corrige le tableau : les points sont recalculés. " + (ETAPE_DES_LIENS[lien]
+          ? "Pour le retirer, décoche la case d’avancement correspondante."
+          : lien === "ralliements" ? "Il suit les dates de retrait et la colonne « Rallié à » du tableau."
+          : "Si la date qui l’a déclenché est une erreur, efface-la dans le tableau : sans autre événement avant la clôture, le résultat devient « Personne ». Pour laisser les joueurs parier de nouveau, rouvre le pari (page Modifier).") + "</p>";
       } else if (p.etat !== "clos") {
         html += '<div class="message">Ce pari n’est pas encore clos (clôture le ' + esc(heure(dms(p.cloture))) + "). Son résultat sera calculé depuis le tableau après la clôture.</div>";
       } else if (apercu && apercu.resultat) {
