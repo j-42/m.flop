@@ -9,7 +9,6 @@
   JEU.nom = JEU.nom || "Monsieur Flop";
   JEU.sousTitre = JEU.sousTitre || "";
   JEU.calendrier = JEU.calendrier || [];
-  JEU.jalons = JEU.jalons || [];
   JEU.grades = JEU.grades && JEU.grades.length ? JEU.grades : [["Militant de base", 0, "📣"]];
   const app = document.getElementById("app");
   const nav = document.getElementById("nav");
@@ -20,7 +19,7 @@
     saisie: {}, filtres: {},
     edition: null, resolution: {},
     ecart: 0, derniereRoute: "",
-    jetonRoute: 0, tableau: null, tableauFrais: false, rapportCandidats: null, rapportCotes: null, rapportImport: null, filtreTableau: "", filtreStatut: "", calendrier: null,
+    jetonRoute: 0, tableau: null, tableauFrais: false, rapportCandidats: null, rapportCotes: null, rapportImport: null, filtreTableau: "", filtreStatut: "", calendrier: null, etapes: null, calEdit: null, cibleDates: null,
   };
 
   const PHASES = { campagne: "Campagne", parrainages: "Parrainages", premier_tour: "1er tour", second_tour: "2nd tour" };
@@ -101,15 +100,11 @@
     const t = Date.parse(String(s).replace(" ", "T"));
     return isNaN(t) ? 0 : t;
   }
-  // Dates du fichier config.js : « 2027-03-12 » ou « 2027-04-18T20:00 », en heure locale.
-  function dateConfig(s) {
-    if (!s) return 0;
-    return new Date(s.length === 10 ? s + "T00:00" : s).getTime();
-  }
   function maintenant() { return Date.now() + S.ecart; }
   const fmtJour = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" });
   const fmtCourt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
   const fmtHeure = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+  const fmtComplet = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
   const fmtNb = new Intl.NumberFormat("fr-FR");
   function jour(ms) { return fmtJour.format(new Date(ms)); }
   function court(ms) { return fmtCourt.format(new Date(ms)); }
@@ -608,7 +603,7 @@
     try {
       if (!connecte) {
         if ((m = hash.match(/^#\/inscription(?:\/([A-Za-z0-9]+))?/))) return await vueInscription(m[1] || "");
-        if (hash.indexOf("#/regles") === 0) return vueRegles(hash);
+        if (hash.indexOf("#/regles") === 0) return await vueRegles(hash);
         return await vueConnexion();
       }
       if (hash === "#/" || hash === "#/paris" || hash === "#" || hash.indexOf("#/connexion") === 0 || hash.indexOf("#/inscription") === 0) {
@@ -618,7 +613,7 @@
       if ((m = hash.match(/^#\/pari\/([A-Za-z0-9_]+)$/))) return await vuePari(m[1]);
       if ((m = hash.match(/^#\/classement(?:\/([a-z]+))?$/))) return await vueClassement(m[1] || "joueurs");
       if (hash === "#/calendrier") return await vueCalendrier();
-      if (hash.indexOf("#/regles") === 0) return vueRegles(hash);
+      if (hash.indexOf("#/regles") === 0) return await vueRegles(hash);
       if (hash === "#/profil") return await vueProfil();
       if ((m = hash.match(/^#\/admin(?:\/([a-z]+))?(?:\/([A-Za-z0-9_]+))?$/))) return await vueAdmin(m[1] || "paris", m[2] || "");
       location.hash = "#/paris";
@@ -1660,27 +1655,75 @@
   // Calendrier
   // ======================================================================
 
+  // Les textes des étapes viennent de config.js, leurs dates du serveur (réglées dans l'admin, onglet Calendrier).
+  // Chaque étape commence à la fin de la précédente.
+  const BORNES_ETAPES = {
+    campagne: ["debut_campagne", "decret"], parrainages: ["decret", "fin_parrainages"],
+    premier_tour: ["fin_parrainages", "premier_tour"], second_tour: ["premier_tour", "second_tour"],
+  };
+  const JALONS = [
+    ["decret", "Publication du décret de convocation"],
+    ["fin_parrainages", "Fin de la collecte des parrainages"],
+    ["premier_tour", "Premier tour : fermeture des bureaux de vote"],
+    ["second_tour", "Second tour : fermeture des bureaux de vote"],
+    ["trophees", "Remise des trophées"],
+  ];
+  function calendrierServeur() { return (S.etat && S.etat.calendrier) || S.etapes || null; }
+  // Hors connexion (page des règles), le calendrier vient de la route publique d'accueil.
+  async function chargerCalendrier() {
+    if (calendrierServeur()) return calendrierServeur();
+    try { S.etapes = (await api("/api/jeu/accueil")).calendrier || null; } catch (err) { S.etapes = null; }
+    return S.etapes;
+  }
+  function etapesJeu() {
+    const c = calendrierServeur();
+    if (!c) return [];
+    return JEU.calendrier.filter((ph) => BORNES_ETAPES[ph.phase]).map((ph) => {
+      const b = BORNES_ETAPES[ph.phase];
+      return { phase: ph.phase, nom: ph.nom, texte: ph.texte, debut: dms(c.dates[b[0]]), fin: dms(c.dates[b[1]]), estimation: !!(c.estimees[b[0]] || c.estimees[b[1]]) };
+    });
+  }
+  function jalonsJeu() {
+    const c = calendrierServeur();
+    return c ? JALONS.map((j) => ({ t: dms(c.dates[j[0]]), label: j[1], estimation: !!c.estimees[j[0]] })) : [];
+  }
+  // L'étape en cours : la première qui n'est pas finie, sinon la dernière.
+  function etapeEnCours() {
+    const etapes = etapesJeu();
+    const t = maintenant();
+    const e = etapes.find((x) => t < x.fin);
+    return e ? e.phase : etapes.length ? etapes[etapes.length - 1].phase : "campagne";
+  }
+  // Dates proposées pour un pari de cette étape : ouverture maintenant (ou au début de l'étape si elle n'a pas commencé),
+  // clôture à la fin de l'étape. null si l'étape est terminée.
+  function datesEtape(phase) {
+    const e = etapesJeu().find((x) => x.phase === phase);
+    const t = Math.floor(maintenant() / 60000) * 60000;
+    if (!e || !e.fin || e.fin <= t) return null;
+    return { ouverture: new Date(Math.max(t, e.debut)).toISOString(), cloture: new Date(e.fin).toISOString() };
+  }
+
   // Chaque date clé est rangée dans une seule étape : celle qu'elle termine ou qu'elle traverse.
   function phaseDuJalon(phases, t) {
     for (let i = 0; i < phases.length; i++) {
-      if (t > dateConfig(phases[i].debut) && t <= dateConfig(phases[i].fin)) return phases[i];
+      if (t > phases[i].debut && t <= phases[i].fin) return phases[i];
     }
-    if (phases.length && t > dateConfig(phases[phases.length - 1].fin)) return phases[phases.length - 1];
+    if (phases.length && t > phases[phases.length - 1].fin) return phases[phases.length - 1];
     return phases[0];
   }
 
   async function vueCalendrier() {
     const e = await chargerEtat();
-    const phases = JEU.calendrier || [];
+    const phases = etapesJeu();
     const now = maintenant();
-    const debut = dateConfig(phases[0] && phases[0].debut);
-    const fin = dateConfig(phases.length ? phases[phases.length - 1].fin : "");
+    const debut = phases.length ? phases[0].debut : 0;
+    const fin = phases.length ? phases[phases.length - 1].fin : 0;
     const total = Math.max(1, fin - debut);
     let html = "<h1>Calendrier</h1><p class=\"discret\">Les grandes étapes de l’élection et les paris de chacune. Les dates marquées comme estimées seront confirmées par le décret de convocation des électeurs.</p>";
 
     html += '<div class="frise" role="img" aria-label="Avancement du jeu">' + phases.map((ph) => {
-      const d = dateConfig(ph.debut);
-      const f = dateConfig(ph.fin);
+      const d = ph.debut;
+      const f = ph.fin;
       const cls = now >= f ? "passee" : now >= d ? "en-cours" : "";
       return '<div class="frise-phase ' + cls + '" style="width:' + (((f - d) / total) * 100).toFixed(2) + '%">' + esc(ph.nom) + "</div>";
     }).join("");
@@ -1688,12 +1731,12 @@
     html += '<div class="frise-curseur" style="left:calc(' + pos.toFixed(2) + '% - 1px)"><span>Aujourd’hui</span></div></div>';
 
     html += '<ol class="chrono">' + phases.map((ph) => {
-      const d = dateConfig(ph.debut);
-      const f = dateConfig(ph.fin);
+      const d = ph.debut;
+      const f = ph.fin;
       const cls = now >= f ? "passee" : now >= d ? "en-cours" : "";
       const elements = [];
-      (JEU.jalons || []).forEach((j) => {
-        const t = dateConfig(j.date);
+      jalonsJeu().forEach((j) => {
+        const t = j.t;
         if (phaseDuJalon(phases, t) === ph) elements.push({ t: t, html: '<li class="jalon"><span class="quand">' + court(t) + "</span><span>" + esc(j.label) + (j.estimation ? ' <span class="estimee">date estimée</span>' : "") + "</span><span></span></li>" });
       });
       e.paris.filter((p) => p.phase === ph.phase && p.etat !== "brouillon").forEach((p) => {
@@ -1714,10 +1757,11 @@
   // Règles : la documentation intégrée
   // ======================================================================
 
-  function vueRegles(hash) {
+  async function vueRegles(hash) {
+    await chargerCalendrier();
     const exemples = [90, 50, 25, 10, 5, 1];
-    const calendrier = (JEU.calendrier || []).map((ph) =>
-      "<li><strong>" + esc(ph.nom) + "</strong>, du " + jour(dateConfig(ph.debut)) + " au " + jour(dateConfig(ph.fin)) + (ph.estimation ? " (dates estimées)" : "") + ".<br>" + esc(ph.texte || "") + "</li>"
+    const calendrier = etapesJeu().map((ph) =>
+      "<li><strong>" + esc(ph.nom) + "</strong>, du " + jour(ph.debut) + " au " + jour(ph.fin) + (ph.estimation ? " (dates estimées)" : "") + ".<br>" + esc(ph.texte || "") + "</li>"
     ).join("");
     const trophees = [
       ["Le Champion", "Le plus de points au classement général."],
@@ -1895,7 +1939,7 @@
     }
     if (onglet === "pari") return vueEditionPari(id);
     if (onglet === "resultat") return vueResultat(id);
-    const onglets = [["paris", "Paris"], ["candidats", "Candidats"], ["guildes", "Guildes"], ["medias", "Médias"], ["invitations", "Invitations"], ["joueurs", "Joueurs"], ["guide", "Guide"]];
+    const onglets = [["paris", "Paris"], ["calendrier", "Calendrier"], ["candidats", "Candidats"], ["guildes", "Guildes"], ["medias", "Médias"], ["invitations", "Invitations"], ["joueurs", "Joueurs"], ["guide", "Guide"]];
 
     let html = '<a class="retour" href="#/profil">' + ICONES.retour + "Profil</a><h1>Administration</h1>" +
       '<nav class="onglets" aria-label="Administration">' + onglets.map((o) => '<a href="#/admin/' + o[0] + '"' + (o[0] === onglet ? ' aria-current="page"' : "") + ">" + o[1] + "</a>").join("") + "</nav>";
@@ -1908,6 +1952,7 @@
     else if (onglet === "guide") corps = await adminGuide();
     else if (onglet === "invitations") corps = await adminInvitations();
     else if (onglet === "joueurs") corps = await adminJoueurs(e);
+    else if (onglet === "calendrier") corps = adminCalendrier(e);
     else corps = adminParis(e);
     if (jeton !== S.jetonRoute) return;
     rendre(html + corps);
@@ -1967,13 +2012,16 @@
   function vueEditionPari(id) {
     const e = S.etat;
     S.calendrier = null;
+    S.cibleDates = null;
     if (!S.edition || S.edition.cle !== id) {
       const p = e.paris.find((x) => x.id === id);
       if (p) {
         S.edition = { cle: id, id: p.id, titre: p.titre, description: p.description, type: p.type, phase: p.phase, ouverture: p.ouverture, cloture: p.cloture, coef: p.coef, options: copie(p.options), config: copie(p.config), statut: p.statut, nbParieurs: p.nbParieurs };
       } else {
-        const demain = new Date(maintenant() + 86400000);
-        S.edition = { cle: id, id: "", titre: "", description: "", type: "choix", phase: "campagne", ouverture: new Date(maintenant()).toISOString(), cloture: demain.toISOString(), coef: 1, options: [], config: {}, statut: "brouillon", nbParieurs: 0 };
+        // Nouveau pari : l'étape en cours, et ses dates.
+        const phase = etapeEnCours();
+        const dates = datesEtape(phase) || { ouverture: new Date(maintenant()).toISOString(), cloture: new Date(maintenant() + 86400000).toISOString() };
+        S.edition = { cle: id, id: "", titre: "", description: "", type: "choix", phase: phase, ouverture: dates.ouverture, cloture: dates.cloture, coef: 1, options: [], config: {}, statut: "brouillon", nbParieurs: 0 };
       }
     }
     const ed = S.edition;
@@ -1992,7 +2040,7 @@
       '<label class="champ"><span>Titre</span><input type="text" maxlength="150" value="' + esc(ed.titre) + '" data-ed="titre" data-cle="ed-titre"></label>' +
       '<label class="champ"><span>Description</span><textarea maxlength="2000" data-ed="description" data-cle="ed-description">' + esc(ed.description) + "</textarea><small>Ce que les joueurs doivent savoir pour parier : la question précise, la source du résultat.</small></label>" +
       '<div class="grille-2"><label class="champ"><span>Type</span>' + (ed.nbParieurs || lien ? '<input type="text" value="' + esc(TYPES[ed.type]) + '" disabled>' : choixSelect("type", TYPES, ed.type)) + "</label>" +
-      '<label class="champ"><span>Étape</span>' + choixSelect("phase", PHASES, ed.phase) + "</label>" +
+      '<div class="champ"><span>Étape</span>' + choixSelect("phase", PHASES, ed.phase).replace("<select ", '<select aria-label="Étape" ') + aideEtape(ed) + "</div>" +
       champDate("ouverture", "Ouverture", ed.ouverture, "") +
       champDate("cloture", "Clôture", ed.cloture, "Pour un scrutin : 20:00 le jour du vote.") +
       '<label class="champ"><span>Coefficient</span><input type="number" step="0.1" min="0.1" max="10" value="' + esc(ed.coef) + '" data-ed="coef" data-cle="ed-coef"><small>1 = normal, 2 = compte double, 0,2 = cinq fois moins.</small></label>' +
@@ -2073,12 +2121,23 @@
     rendre(html);
   }
 
+  // Sous le choix de l'étape : ses dates, et un bouton pour les reprendre dans le pari.
+  function aideEtape(ed) {
+    const e = etapesJeu().find((x) => x.phase === ed.phase);
+    if (!e) return "";
+    return "<small>Étape du " + jour(e.debut) + " au " + jour(e.fin) + (ed.id ? "." : ". Changer d’étape remplit l’ouverture et la clôture.") +
+      ' <button type="button" class="bouton-lien" data-action="dates-etape">Prendre les dates de l’étape</button></small>';
+  }
+
   // ---------- Dates au format français : jj/mm/aaaa et hh:mm sur 24 heures ----------
   // Le champ natif « datetime-local » suit la langue du navigateur (mois/jour/année et AM/PM en anglais) :
   // on le remplace par deux champs texte et un petit calendrier.
 
   const MOIS_ANNEE = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric" });
   function z2(n) { return String(n).padStart(2, "0"); }
+
+  // Les champs de date écrivent dans l'éditeur de pari, ou dans le formulaire du calendrier (onglet Calendrier de l'admin).
+  function cibleDates() { return S.cibleDates || S.edition; }
 
   function lireDateFr(jourTxt, heureTxt) {
     const j = String(jourTxt || "").trim().match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/);
@@ -2101,7 +2160,8 @@
     const d = ms ? new Date(ms) : null;
     const jour = d ? z2(d.getDate()) + "/" + z2(d.getMonth() + 1) + "/" + d.getFullYear() : "";
     const heure = d ? z2(d.getHours()) + ":" + z2(d.getMinutes()) : "";
-    const invalide = S.edition && S.edition.datesInvalides && S.edition.datesInvalides[k];
+    const cible = cibleDates();
+    const invalide = cible && cible.datesInvalides && cible.datesInvalides[k];
     return '<div class="champ"><span>' + esc(titre) + '</span><div class="champ-date' + (invalide ? " invalide" : "") + '" data-champ-date="' + k + '">' +
       '<input type="text" inputmode="numeric" autocomplete="off" placeholder="jj/mm/aaaa" maxlength="10" value="' + jour + '" data-date="jour" data-champ="' + k + '" data-cle="ed-' + k + '-jour" aria-label="' + esc(titre) + ', date au format jour/mois/année">' +
       '<button type="button" class="bouton-calendrier" data-action="ouvrir-calendrier" data-champ="' + k + '" aria-label="Choisir la date dans le calendrier" aria-expanded="false">' + ICONES.calendrier + "</button>" +
@@ -2113,7 +2173,7 @@
 
   // final : à la sortie du champ. On ne signale une erreur qu'à ce moment, pas pendant la frappe.
   function saisieDate(el, final) {
-    const ed = S.edition;
+    const ed = cibleDates();
     if (!ed) return;
     const k = el.dataset.champ;
     const cont = el.closest("[data-champ-date]");
@@ -2146,7 +2206,8 @@
     if (!c) return;
     const cont = app.querySelector('[data-champ-date="' + c.champ + '"]');
     if (!cont) { S.calendrier = null; return; }
-    const ms = dms(S.edition && S.edition[c.champ]);
+    const cible = cibleDates();
+    const ms = dms(cible && cible[c.champ]);
     const choisi = ms ? new Date(ms) : null;
     const auj = new Date(maintenant());
     const premier = new Date(c.annee, c.mois, 1);
@@ -3035,6 +3096,44 @@
   }
 
   // ---------- Médias : image d'accueil, musique et sons ----------
+  // ---------- Calendrier de l'élection : dates des étapes ----------
+  const CHAMPS_CALENDRIER = [
+    ["debut_campagne", "Début de la campagne", "Début de l’étape Campagne et du jeu."],
+    ["decret", "Décret de convocation", "Fin de la campagne, début des parrainages."],
+    ["fin_parrainages", "Fin des parrainages", "Fin de la collecte, début de l’étape 1er tour."],
+    ["premier_tour", "1er tour", "Fermeture des bureaux de vote, 20:00. Début de l’étape 2nd tour."],
+    ["second_tour", "2nd tour", "Fermeture des bureaux de vote, 20:00. Fin de la dernière étape."],
+    ["trophees", "Remise des trophées", "Affichée dans le calendrier."],
+  ];
+
+  function adminCalendrier(e) {
+    const c = e.calendrier;
+    S.calendrier = null;
+    S.calEdit = { dates: Object.assign({}, c.dates), estimees: Object.assign({}, c.estimees) };
+    S.cibleDates = S.calEdit.dates;
+    let html = '<p class="discret">Les dates de l’élection, affichées dans le calendrier et les règles. Chaque étape commence à la fin de la précédente. ' +
+      "À la création d’un pari, l’étape choisie remplit son ouverture et sa clôture. Les paris existants ne changent pas : leurs dates se règlent pari par pari, avec « Prendre les dates de l’étape » sur la page Modifier.</p>" +
+      '<div class="carte"><div class="grille-2">' +
+      CHAMPS_CALENDRIER.map((x) => '<div class="champ-calendrier">' + champDate(x[0], x[1], c.dates[x[0]], x[2]) +
+        '<label class="case"><input type="checkbox" data-cal-estimee="' + x[0] + '"' + (c.estimees[x[0]] ? " checked" : "") + "> Date estimée</label></div>").join("") +
+      "</div>" +
+      '<div class="action-pari"><button type="button" class="bouton-lien" data-action="calendrier-defaut">Revenir aux dates 2027</button>' +
+      '<button type="button" class="bouton bouton-rouge" data-action="enregistrer-calendrier">Enregistrer</button></div></div>';
+    const etapes = etapesJeu();
+    html += '<h3>Étapes enregistrées</h3><div class="defile-tableau"><table class="admin-table"><thead><tr><th>Étape</th><th>Début</th><th>Fin</th><th></th></tr></thead><tbody>' +
+      etapes.map((x) => "<tr><td>" + esc(x.nom) + "</td><td>" + esc(fmtComplet.format(new Date(x.debut))) + "</td><td>" + esc(fmtComplet.format(new Date(x.fin))) + "</td><td>" + (x.estimation ? '<span class="estimee">dates estimées</span>' : "") + "</td></tr>").join("") +
+      "</tbody></table></div>" +
+      (c.parDefaut ? '<p class="petit discret">Ce sont les dates par défaut, celles de la présidentielle 2027.</p>' : "");
+    return html;
+  }
+
+  function apresCalendrier(cal, message) {
+    if (S.etat) S.etat.calendrier = cal;
+    S.etapes = cal;
+    notifier(message, false, { succes: true });
+    vueAdmin("calendrier");
+  }
+
   async function adminMedias() {
     const m = (await api("/api/jeu/admin/medias")).medias;
     const SONS = "audio/mpeg,audio/ogg,audio/wav,audio/mp4,audio/x-m4a,audio/aac,.mp3,.ogg,.wav,.m4a,.aac";
@@ -3523,6 +3622,38 @@
       filtrerTableau();
       notifier(pluriel(b.officiel.length + b.non_retenu.length, "statut corrigé", "statuts corrigés") + " : " + b.officiel.length + " en « Officiel », " + b.non_retenu.length + " en « Non retenu ». Rien n’est enregistré : vérifie puis enregistre.", false, { succes: true, duree: 7000 });
     },
+    "enregistrer-calendrier": async (el) => {
+      const ed = S.calEdit;
+      if (!ed) return;
+      const invalides = ed.dates.datesInvalides || {};
+      const fautive = CHAMPS_CALENDRIER.find((x) => invalides[x[0]]);
+      if (fautive) { notifier(fautive[1] + " : date ou heure non valide.", true); return; }
+      const dates = {};
+      CHAMPS_CALENDRIER.forEach((x) => { dates[x[0]] = ed.dates[x[0]]; });
+      el.disabled = true;
+      try {
+        const r = await api("/api/jeu/admin/calendrier", { method: "POST", body: { dates: dates, estimees: ed.estimees } });
+        apresCalendrier(r.calendrier, "Calendrier enregistré.");
+      } finally {
+        el.disabled = false;
+      }
+    },
+    "calendrier-defaut": async () => {
+      if (!await confirmer("Remettre les dates de la présidentielle 2027 ?\n\nLes dates des paris ne changent pas.", { ok: "Remettre les dates 2027" })) return;
+      const r = await api("/api/jeu/admin/calendrier", { method: "POST", body: { defaut: true } });
+      apresCalendrier(r.calendrier, "Dates de 2027 remises.");
+    },
+    "dates-etape": () => {
+      const ed = S.edition;
+      if (!ed) return;
+      const d = datesEtape(ed.phase);
+      if (!d) { notifier("Cette étape est terminée : l’ouverture et la clôture ne changent pas.", true); return; }
+      ed.ouverture = d.ouverture;
+      ed.cloture = d.cloture;
+      ed.datesInvalides = {};
+      vueEditionPari(ed.cle);
+      notifier("Dates de l’étape reprises. Enregistre le pari pour les garder.", false, { succes: true });
+    },
     "regles-duels": async (el) => {
       const val = (k) => app.querySelector('[data-regle-duel="' + k + '"]').value;
       const gain = val("gain"), perte = val("perte");
@@ -3812,7 +3943,8 @@
     "ouvrir-calendrier": (el) => {
       const champ = el.dataset.champ;
       if (S.calendrier && S.calendrier.champ === champ) { fermerCalendrier(); return; }
-      const ms = dms(S.edition && S.edition[champ]) || maintenant();
+      const cible = cibleDates();
+      const ms = dms(cible && cible[champ]) || maintenant();
       const d = new Date(ms);
       S.calendrier = { champ: champ, annee: d.getFullYear(), mois: d.getMonth() };
       dessinerCalendrier();
@@ -4050,7 +4182,18 @@
         vueEditionPari(ed.cle);
         return true;
       }
+      const avant = ed[k];
       ed[k] = el.value;
+      // Nouveau pari : changer d'étape reprend ses dates (le sélecteur déclenche « input » puis « change »).
+      if (k === "phase" && avant !== el.value) {
+        if (!ed.id) {
+          const d = datesEtape(ed.phase);
+          if (d) { ed.ouverture = d.ouverture; ed.cloture = d.cloture; ed.datesInvalides = {}; }
+          else notifier("Cette étape est terminée : l’ouverture et la clôture ne changent pas.", true);
+        }
+        vueEditionPari(ed.cle);
+        return true;
+      }
       if (k === "type") {
         ed.config = configParDefaut(ed.type, "");
         vueEditionPari(ed.cle);
@@ -4208,6 +4351,7 @@
     if (el.dataset && (el.dataset.ed === "type" || el.dataset.ed === "lien" || el.dataset.ed === "phase" || el.dataset.ed === "statut" || el.dataset.edcfg)) saisieEdition(el);
     if (el.dataset && el.dataset.date) saisieDate(el, true);
     if (el.dataset && el.dataset.guildeJoueur) changerGuilde(el);
+    if (el.dataset && el.dataset.calEstimee && S.calEdit) S.calEdit.estimees[el.dataset.calEstimee] = el.checked;
     if (el.closest && (el.closest(".tableau-candidats") || el.dataset.etape)) majControlesTableau();
   });
 

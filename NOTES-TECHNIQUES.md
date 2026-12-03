@@ -1,6 +1,6 @@
 # Notes techniques de Monsieur Flop
 
-État au 2 décembre 2026. Ce document décrit l'architecture et les règles de fonctionnement du code. Le déploiement et la personnalisation sont dans le [README](README.md). Le fonctionnement vu de l'administrateur est dans le [guide d'administration](guide-admin.md).
+État au 3 décembre 2026. Ce document décrit l'architecture et les règles de fonctionnement du code. Le déploiement et la personnalisation sont dans le [README](README.md). Le fonctionnement vu de l'administrateur est dans le [guide d'administration](guide-admin.md).
 
 ## 1. Objet
 
@@ -33,7 +33,7 @@ pb_public/
   index.html            Squelette de la page, conteneurs fixes (toast, promotion de grade)
   app.js                Toute l'interface (routeur, vues, administration)
   style.css             Styles, thème clair et sombre
-  config.js             Réglages modifiables sans toucher au code (nom, sous-titre, grades, calendrier)
+  config.js             Réglages modifiables sans toucher au code (nom, sous-titre, grades, textes des étapes)
   guide-admin.md        Copie du guide d'administration, affichée dans l'onglet Guide
 _custom_media/           Archive personnelle, non utilisée par l'application ni copiée dans l'image
 tests/                  Scénario de test des routes
@@ -88,6 +88,7 @@ Les relations de `pronos`, `historique` et `duels` vers `paris` et `users` sont 
 |---|---|
 | `scrutin` | `liste_officielle`, `resultats_t1`, `resultats_t2` (booléens, les trois cases d'avancement) ; `t1` et `t2` : `{ abstention, blanc }` ; `sondage` : informations du dernier import des sondages |
 | `duels` | `{ gain, perte }` : points du gagnant et du perdant d'un duel |
+| `calendrier` | `{ dates, estimees }` : six dates ISO UTC (`debut_campagne`, `decret`, `fin_parrainages`, `premier_tour`, `second_tour`, `trophees`) et un booléen « estimée » par date. Absente : `CALENDRIER_DEFAUT` de `jeu_lib.js` (présidentielle 2027). Lecture `lireCalendrier`, écriture contrôlée `ecrireCalendrier` (dates dans l'ordre), retour au défaut `calendrierParDefaut` (supprime la clé) |
 | `cache_cotes` | Dernier résultat de la simulation des cotes du 1er tour, avec la signature des données d'entrée |
 | `import_ignores` | Noms des candidats supprimés du tableau, que l'import des candidats ne rajoute pas |
 
@@ -128,9 +129,9 @@ Toutes les routes sont dans `main.pb.js`. Les routes joueur exigent un compte co
 
 | Route | Rôle |
 |---|---|
-| `GET /api/jeu/accueil` | Public : guildes, et s'il n'existe encore aucun compte |
+| `GET /api/jeu/accueil` | Public : guildes, calendrier (pour les règles hors connexion), et s'il n'existe encore aucun compte |
 | `POST /api/jeu/inscription` | Public : création de compte, avec code d'invitation sauf pour le premier |
-| `GET /api/jeu/etat` | Tout l'état du jeu pour le joueur connecté : paris (brouillons pour l'admin seulement), son prono, les pronos des autres une fois dévoilés, candidats, guildes, joueurs, pubs de sa guilde, heure du serveur |
+| `GET /api/jeu/etat` | Tout l'état du jeu pour le joueur connecté : paris (brouillons pour l'admin seulement), son prono, les pronos des autres une fois dévoilés, candidats, guildes, joueurs, pubs de sa guilde, règles des duels, calendrier, heure du serveur |
 | `POST /api/jeu/parier`, `POST /api/jeu/retirer` | Poser, modifier ou retirer son pari tant que le pari est ouvert |
 | `POST /api/jeu/pseudo` | Changer de pseudo |
 | `POST /api/jeu/preferences-pubs` | `{ generales }` : préférence publicitaire du joueur |
@@ -139,6 +140,7 @@ Toutes les routes sont dans `main.pb.js`. Les routes joueur exigent un compte co
 | `GET /api/jeu/medias` | Public : adresses de l'image d'accueil, de la musique, des sons « Valider » et des sons par bord |
 | `POST admin/pari` | Créer ou modifier un pari |
 | `POST admin/clore` | Clôture anticipée, à maintenant ou à une date passée |
+| `POST admin/calendrier` | `{ dates, estimees }` : enregistre le calendrier ; `{ defaut: true }` : revient aux dates par défaut. Ne modifie aucun pari |
 | `POST admin/rouvrir` | `{ pari, cloture }` : rouvre un pari clos ou résolu jusqu'à une date future ; retire résultat et points, rétablit la dernière réponse de chaque joueur depuis `historique` (`rouvrir`) |
 | `POST admin/resoudre`, `POST admin/annuler-resultat` | Résultat d'un pari non relié ou de l'entartage |
 | `GET admin/apercu-resultat` | Résultat que le tableau donne pour un pari relié, sans rien enregistrer |
@@ -248,7 +250,8 @@ Un seul fichier, découpé en sections commentées : outils, volumes et sons, na
 - État global dans l'objet `S` (état du jeu, édition en cours, tableau des candidats, filtres). `chargerEtat` met `GET /api/jeu/etat` en cache 15 secondes ; `invalider()` force le rechargement.
 - Affichage par chaînes HTML passées à `rendre(html)`. Tout texte venant des données passe par `esc()`.
 - Événements par délégation sur le document : `data-action` → objet `ACTIONS` (clics), `data-input` → objet `SAISIES` (saisies sans tout redessiner), `data-form` → formulaires. Les cellules du tableau des candidats portent `data-tab`.
-- Dates saisies au format jj/mm/aaaa et hh:mm sur 24 heures, avec un calendrier maison. Le champ natif `datetime-local` n'est pas utilisé, car il suit la langue du navigateur.
+- Dates saisies au format jj/mm/aaaa et hh:mm sur 24 heures, avec un calendrier maison. Le champ natif `datetime-local` n'est pas utilisé, car il suit la langue du navigateur. Les champs (`champDate`, `saisieDate`) écrivent dans `cibleDates()` : l'éditeur de pari (`S.edition`), ou le formulaire de l'onglet Calendrier (`S.cibleDates`).
+- Calendrier : les textes des étapes viennent de `config.js` (`JEU.calendrier`), leurs dates du serveur (`etat.calendrier`, ou `accueil.calendrier` hors connexion, via `chargerCalendrier`). `etapesJeu()` donne les quatre étapes, `BORNES_ETAPES` dit quelles dates les bornent, `jalonsJeu()` les dates clés. Éditeur de pari : `etapeEnCours()` pour un nouveau pari, `datesEtape(phase)` pour remplir ouverture et clôture (au changement d'étape d'un nouveau pari, ou par l'action `dates-etape`).
 - Fausses pubs : `GET /api/jeu/etat` envoie les pubs que le joueur peut voir selon sa préférence. Une seule par page joueur, tirée au hasard, conservée tant que la route ne change pas (`pubDeLaPage`, `placerPub`), affichée par `cartePub` façon régie publicitaire. La raison « Pourquoi je vois cette pub ? » (`raisonPub`) est tirée des données du joueur, à partir de 3 pronostics. La bulle s'ouvre d'elle-même au plus une fois tous les 3,5 jours (date dans `localStorage`, clé `flop-pub-bulle-<id>`) et une page sur trois. Aucune pub dans l'administration.
 - Messages : `notifier(message, erreur, { succes, duree })` affiche le bandeau en haut de l'écran ; `boiteDialogue({ titre, html, boutons, lire })` affiche une boîte de dialogue et renvoie le bouton choisi. `confirmer(message, { titre, ok, annuler, danger })` et `saisirTexte(message, opts)` remplacent `confirm()` et `prompt()` du navigateur, qui ne sont plus utilisés : le message se met en forme tout seul (paragraphes séparés par une ligne vide, lignes « - » en liste).
 - Médias : au démarrage, `chargerSons` lit `GET /api/jeu/medias` et remplit l'objet `Banque` (image d'accueil, musique, sons « Valider », sons par bord). L'image d'accueil est ajoutée sur place dès réception (`majAffiche`). Après un changement dans l'onglet Médias, `Banque` est rechargé et la musique en cours est remplacée.

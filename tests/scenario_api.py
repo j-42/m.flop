@@ -152,6 +152,23 @@ def main():
     code, r = appel("POST", "/api/jeu/admin/guilde-supprimer", {"id": guilde, "vers": nouvelle}, ta)
     verifier("suppression avec transfert des joueurs", code == 200 and r.get("transferes") == 2, r)
 
+    # Calendrier de l'élection : public, dates dans l'ordre, retour aux dates par défaut.
+    code, r = appel("GET", "/api/jeu/accueil")
+    cal = r.get("calendrier") or {}
+    verifier("calendrier public", code == 200 and len(cal.get("dates", {})) == 6, r)
+    dates = dict(cal.get("dates", {}))
+    desordre = dict(dates, decret=dates.get("debut_campagne"))
+    code, r = appel("POST", "/api/jeu/admin/calendrier", {"dates": desordre, "estimees": {}}, ta)
+    verifier("calendrier : dates dans le désordre refusées", code == 400, r)
+    code, r = appel("POST", "/api/jeu/admin/calendrier", {"dates": dates, "estimees": {}}, tj)
+    verifier("calendrier : réservé à l'admin", code in (401, 403), r)
+    nouvelles = dict(dates, decret="2027-01-31T23:00:00.000Z")
+    code, r = appel("POST", "/api/jeu/admin/calendrier", {"dates": nouvelles, "estimees": {"decret": True}}, ta)
+    code, e = appel("GET", "/api/jeu/etat", jeton=tj)
+    verifier("calendrier enregistré", e.get("calendrier", {}).get("dates", {}).get("decret") == "2027-01-31T23:00:00.000Z", e.get("calendrier"))
+    code, r = appel("POST", "/api/jeu/admin/calendrier", {"defaut": True}, ta)
+    verifier("calendrier : retour aux dates par défaut", code == 200 and r["calendrier"]["parDefaut"] and r["calendrier"]["dates"] == dates, r)
+
     print()
     print("%d échec(s)" % len(ECHECS) if ECHECS else "Tout est OK.")
     sys.exit(1 if ECHECS else 0)

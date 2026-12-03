@@ -109,7 +109,8 @@ Côté application :
 |---|---|---|
 | Image d’accueil, musique de fond, sons par bord politique, son « Valider » | Dans le jeu, Administration, onglet **Médias**, voir [Sons et musique](#sons-et-musique) | Immédiate (les joueurs rechargent la page) |
 | Guildes, fausses pubs et leurs réglages (lien, adresse, bouton) | Dans le jeu, Administration, onglet **Guildes** | Immédiate |
-| Nom, sous-titre, grades, calendrier | `pb_public/config.js` | Après reconstruction de l’image |
+| Dates de l’élection (étapes, dates clés) | Dans le jeu, Administration, onglet **Calendrier** | Immédiate |
+| Nom, sous-titre, grades, textes des étapes du calendrier | `pb_public/config.js` | Après reconstruction de l’image |
 | Guildes, candidats, intentions de vote, paris, résultats | Dans le jeu, Profil puis Administration | Immédiate |
 
 Les médias et les pubs sont gardés dans la base du jeu (volume Docker), comme les comptes et les paris : ils sont inclus dans les sauvegardes de `pb_data` et ne dépendent pas de l’image. Le dossier `_custom_media/` du dépôt n’est pas utilisé par l’application.

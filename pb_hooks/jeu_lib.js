@@ -923,6 +923,74 @@ function ecrireReglesDuels(app, regles) {
   app.save(rec);
 }
 
+// ---------- Calendrier de l'élection ----------
+// Six dates, dans l'ordre, en ISO UTC. Les quatre étapes s'enchaînent : chacune commence à la fin de la précédente.
+// Réglables par l'admin (reglages, clé « calendrier »). Par défaut : la présidentielle 2027, heure de Paris.
+const DATES_CALENDRIER = ["debut_campagne", "decret", "fin_parrainages", "premier_tour", "second_tour", "trophees"];
+const CALENDRIER_DEFAUT = {
+  dates: {
+    debut_campagne: "2026-10-31T23:00:00.000Z", // 1er novembre 2026, 0 h
+    decret: "2027-02-06T23:00:00.000Z", // 7 février 2027, 0 h : décret de convocation, au plus tard (estimation)
+    fin_parrainages: "2027-03-12T17:00:00.000Z", // 12 mars 2027, 18 h (estimation)
+    premier_tour: "2027-04-18T18:00:00.000Z", // 18 avril 2027, 20 h
+    second_tour: "2027-05-02T18:00:00.000Z", // 2 mai 2027, 20 h
+    trophees: "2027-05-02T22:00:00.000Z", // 3 mai 2027, 0 h
+  },
+  estimees: { decret: true, fin_parrainages: true },
+};
+
+function lireCalendrier(app) {
+  let rec = null;
+  try { rec = app.findFirstRecordByFilter("reglages", "cle = 'calendrier'"); } catch (err) { rec = null; }
+  const v = rec ? lireJSON(rec, "valeur", {}) || {} : {};
+  const dates = {};
+  const estimees = {};
+  DATES_CALENDRIER.forEach((k) => {
+    const ms = dateMs((v.dates || {})[k]);
+    dates[k] = ms ? new Date(ms).toISOString() : CALENDRIER_DEFAUT.dates[k];
+    estimees[k] = v.estimees ? !!v.estimees[k] : !!CALENDRIER_DEFAUT.estimees[k];
+  });
+  return { dates: dates, estimees: estimees, parDefaut: !rec };
+}
+
+// Contrôle et enregistre le calendrier saisi par l'admin. Renvoie le calendrier enregistré.
+function ecrireCalendrier(app, saisie) {
+  const libelles = {
+    debut_campagne: "Début de la campagne", decret: "Décret de convocation", fin_parrainages: "Fin des parrainages",
+    premier_tour: "1er tour", second_tour: "2nd tour", trophees: "Remise des trophées",
+  };
+  const dates = {};
+  const estimees = {};
+  DATES_CALENDRIER.forEach((k, i) => {
+    const ms = dateMs(((saisie || {}).dates || {})[k]);
+    if (!ms) throw new BadRequestError(libelles[k] + " : date manquante ou non valide.");
+    if (i > 0) {
+      const avant = DATES_CALENDRIER[i - 1];
+      const ok = k === "trophees" ? ms >= dateMs(dates[avant]) : ms > dateMs(dates[avant]);
+      if (!ok) throw new BadRequestError(libelles[k] + " doit venir après « " + libelles[avant] + " ».");
+    }
+    dates[k] = new Date(ms).toISOString();
+    estimees[k] = !!(((saisie || {}).estimees || {})[k]);
+  });
+  let rec = null;
+  try { rec = app.findFirstRecordByFilter("reglages", "cle = 'calendrier'"); } catch (err) { rec = null; }
+  if (!rec) {
+    rec = new Record(app.findCollectionByNameOrId("reglages"));
+    rec.set("cle", "calendrier");
+  }
+  rec.set("valeur", { dates: dates, estimees: estimees });
+  app.save(rec);
+  return lireCalendrier(app);
+}
+
+// Retour aux dates par défaut : le réglage est supprimé.
+function calendrierParDefaut(app) {
+  let rec = null;
+  try { rec = app.findFirstRecordByFilter("reglages", "cle = 'calendrier'"); } catch (err) { rec = null; }
+  if (rec) app.delete(rec);
+  return lireCalendrier(app);
+}
+
 function classementComplet(joueurs, guildes, paris, pronos, duels, regles) {
   const gain = regles ? regles.gain : BONUS_DUEL;
   const perte = regles ? regles.perte : PERTE_DUEL;
@@ -2454,6 +2522,7 @@ module.exports = {
   trouver, tous, exigerAdmin, stable, recalculerPoints,
   guildeDepuisRecord, candidatDepuisRecord, duelDepuisRecord,
   NOMS_TYPES, LIENS, nombreOuNull, ajusterSomme, cotesPremierTour, cotesSecondTour, moyennesSondages, rapprocher, slug,
+  lireCalendrier, ecrireCalendrier, calendrierParDefaut,
   ETAPE_DES_LIENS, controlesTableau, MEDIAS, EXTENSIONS_MEDIAS, lireMedias, recordMedia, infosPub, accepteNomLibre, pointsLibre, rouvrir, effacerPronosDuPari, lireIgnores, ecrireIgnores, ajouterIgnore,
   importerCandidats, calculerCotesParrainages, derniereCandidature, coteParrainages,
   renommerDansParis, etatTableau, lireScrutin, ecrireScrutin, donneesCandidat, contexteTableau, optionsReliees, synchroniserParis, cotesAffichees, importerSondages,

@@ -1503,3 +1503,7 @@ th[aria-sort="ascending"] .tri, th[aria-sort="descending"] .tri { color: var(--e
   .reglages-duels { grid-template-columns: 1fr 1fr; }
   .reglages-duels .bouton { grid-column: 1 / -1; }
 }
+
+/* Admin, onglet Calendrier : une date par bloc, la case « Date estimée » dessous. */
+.champ-calendrier { margin-bottom: 1.25rem; }
+.champ-calendrier .champ { margin-bottom: .25rem; }

@@ -20,7 +20,7 @@ routerUse((e) => {
 routerAdd("GET", "/api/jeu/accueil", (e) => {
   const lib = require(`${__hooks}/jeu_lib.js`);
   const guildes = lib.tous("guildes", "", "ordre").map(lib.guildeDepuisRecord);
-  return e.json(200, { guildes: guildes, premierCompte: $app.countRecords("users") === 0 });
+  return e.json(200, { guildes: guildes, premierCompte: $app.countRecords("users") === 0, calendrier: lib.lireCalendrier($app) });
 });
 
 // ---------- Public : inscription avec un code d'invitation ----------
@@ -140,6 +140,7 @@ routerAdd("GET", "/api/jeu/etat", (e) => {
     // Préférence « pubs personnalisées » (par défaut) : les pubs de sa guilde ; sinon celles de toutes les guildes.
     pubs: e.auth.getBool("pubs_generales") ? lib.pubsDesGuildes($app) : lib.pubsDesGuildes($app, moi.guilde),
     reglesDuels: lib.lireReglesDuels($app),
+    calendrier: lib.lireCalendrier($app),
     serveur: new Date().toISOString(),
   });
 }, $apis.requireAuth("users"));
@@ -432,6 +433,16 @@ routerAdd("POST", "/api/jeu/admin/regles-duels", (e) => {
   const regles = { gain: lire(b.gain, "Points du gagnant"), perte: lire(b.perte, "Points perdus par le perdant") };
   lib.ecrireReglesDuels($app, regles);
   return e.json(200, Object.assign({ ok: true }, regles));
+}, $apis.requireAuth("users"));
+
+// Calendrier de l'élection : dates des étapes. { defaut: true } remet les dates de 2027.
+// Les dates des paris ne bougent pas : elles se règlent pari par pari.
+routerAdd("POST", "/api/jeu/admin/calendrier", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const b = e.requestInfo().body || {};
+  const calendrier = b.defaut ? lib.calendrierParDefaut($app) : lib.ecrireCalendrier($app, b);
+  return e.json(200, { ok: true, calendrier: calendrier });
 }, $apis.requireAuth("users"));
 
 // Rouvrir un pari clos par erreur, jusqu'à une nouvelle date de clôture.

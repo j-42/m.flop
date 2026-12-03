@@ -18,6 +18,7 @@ Le tableau de bord `/_/` montre tous les pronos, y compris ceux des paris encore
 | Onglet | Contenu |
 |---|---|
 | Paris | La liste de tous les paris, avec leur état, triable par colonne (un clic sur l'en-tête trie, un second inverse). Boutons Modifier, Clore et Résultat. Création d'un nouveau pari. Cartes **Duels** (points du gagnant et du perdant) et **Remise à zéro des tests** |
+| Calendrier | Les dates de l'élection : début de la campagne, décret de convocation, fin des parrainages, 1er tour, 2nd tour, remise des trophées. Case « Date estimée » pour chacune. Bouton **Revenir aux dates 2027** |
 | Candidats | Le tableau unique des candidats : statuts, dates de déclaration et de retrait, ralliements, parrainages, sondages et résultats des deux tours. Les cases d'avancement du scrutin. Les contrôles. Les imports |
 | Guildes | Création et suppression des guildes, nom et couleur, fausses pubs et leurs réglages |
 | Médias | Image d'accueil, musique de fond, son « Valider mon pari » et sons des bords politiques |
@@ -39,6 +40,7 @@ Exemple, pour « Les 500 signatures » : le résultat est oui pour chaque candid
 | Vote blanc et abstention réels | Onglet Candidats, « Hors candidats » |
 | Déclenchement des résultats des parrainages et des deux tours | Onglet Candidats, les trois cases d'avancement du scrutin |
 | Cotes calculées (podium, flop, premier, dernier, élu) | Calculées depuis les sondages du tableau, jamais saisies |
+| Dates des étapes et dates clés du calendrier | Onglet Calendrier |
 | Titre, dates, coefficient, barème, statut d'un pari | Onglet Paris, page Modifier du pari |
 | Cotes saisies à la main (Boulet des signatures) et points fixes | Onglet Paris, page Modifier du pari |
 | Résultat d'un pari non relié (top d'un sondage, pari ponctuel) et de l'entartage | Onglet Paris, page Résultat du pari |
@@ -75,7 +77,7 @@ Les cotes d'un pari relié au tableau sont figées au premier pari : elles ne su
 
 1. Onglet **Paris**, bouton **Nouveau pari**, ou **Modifier** sur un brouillon existant.
 2. Choisis s'il est **relié au tableau des candidats**. Un pari relié prend sa liste de réponses dans le tableau, et souvent ses cotes et son résultat aussi. Un pari non relié se remplit à la main.
-3. Renseigne le titre, la description, l'étape, les dates d'ouverture et de clôture, et le coefficient.
+3. Renseigne le titre, la description, l'étape, les dates d'ouverture et de clôture, et le coefficient. Un nouveau pari est créé dans l'étape en cours. Choisir une étape remplit l'ouverture et la clôture : voir [Le calendrier de l'élection](#le-calendrier-de-lélection).
 4. Remplis les cotes si le pari en demande. L'aperçu à côté de chaque cote montre le gain correspondant.
 5. Coche **Publié** et enregistre.
 
@@ -255,6 +257,28 @@ Sous la liste des pressentis, chaque joueur peut écrire un nom absent de la lis
 Le résultat est le premier candidat du tableau qui reçoit une date de déclaration entre l'ouverture et la clôture, qu'il ait été pressenti ou non. Pour un candidat surprise, ajoute-le au tableau avec sa date de déclaration : le pari se clôt et se résout comme d'habitude.
 
 Un nom écrit est juste s'il correspond au nom du gagnant dans le tableau, sans tenir compte des accents, des majuscules ni de la ponctuation. Pour une autre écriture (faute de frappe, surnom), la page **Résultat** du pari liste les noms écrits : coche ceux qui désignent le gagnant, puis **Enregistrer les noms validés** ; les points sont recalculés. Si personne ne s'est présenté avant la clôture, aucun nom écrit n'est juste.
+## Le calendrier de l'élection
+
+Onglet **Calendrier**. Six dates, dans l'ordre, à l'heure de ton appareil :
+
+| Date | Rôle | Par défaut |
+|---|---|---|
+| Début de la campagne | Début de l'étape Campagne | 1er novembre 2026, 00:00 |
+| Décret de convocation | Fin de la campagne, début des parrainages | 7 février 2027, 00:00, estimée |
+| Fin des parrainages | Fin de la collecte, début de l'étape 1er tour | 12 mars 2027, 18:00, estimée |
+| 1er tour | Fermeture des bureaux de vote, début de l'étape 2nd tour | 18 avril 2027, 20:00 |
+| 2nd tour | Fermeture des bureaux de vote, fin de la dernière étape | 2 mai 2027, 20:00 |
+| Remise des trophées | Date affichée dans le calendrier | 3 mai 2027, 00:00 |
+
+Chaque étape commence à la fin de la précédente. L'enregistrement est refusé si une date ne vient pas après la précédente ; la remise des trophées peut tomber le jour même du 2nd tour. Une étape est marquée « dates estimées » si sa date de début ou de fin est cochée « Date estimée ».
+
+Ces dates s'affichent dans la page Calendrier (frise, étapes, dates clés, étape en cours) et dans la section « Les étapes » des règles. **Revenir aux dates 2027** remet les dates par défaut. Les textes de présentation des étapes sont dans `pb_public/config.js`.
+
+Les dates des paris existants ne changent jamais quand le calendrier change. Elles servent seulement à remplir les dates d'un pari :
+
+- **Nouveau pari** : il est créé dans l'étape en cours. Choisir une autre étape remplit l'ouverture et la clôture. Ouverture : maintenant, ou le début de l'étape si elle n'a pas commencé. Clôture : la fin de l'étape. Si l'étape est terminée, les dates ne changent pas.
+- **Pari existant** : le bouton **Prendre les dates de l'étape**, sous le choix de l'étape, applique la même règle. Les nouvelles dates sont gardées à l'enregistrement du pari.
+
 ## Processus pas à pas, période par période
 
 ### Maintenant, pendant la campagne
