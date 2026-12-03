@@ -1099,7 +1099,7 @@
     }
     if (p.type === "scores") {
       const pente = Number(p.config.pente) || 10;
-      return "Donne le score de chaque candidat, en %. Pour chacun, tu pars de 100 points et tu en perds " + String(pente).replace(".", ",") + " par point d’écart avec son vrai score. Tu gagnes la moyenne : au plus 100 points." + c;
+      return "Donne le score de chaque candidat, en %. Chaque candidat est noté sur 100 : on retire " + String(pente).replace(".", ",") + " points par point d’écart avec son vrai score. Tu gagnes la moyenne des notes." + c;
     }
     return "Facultatif, sans points. Tes réponses ne sont dévoilées qu’une fois les résultats saisis.";
   }
@@ -1779,11 +1779,11 @@
       "<ul><li>Nom à la bonne place : 10 ÷ probabilité.</li><li>Nom présent dans le classement mais mal placé : la moitié.</li><li>Nom absent du classement : 0.</li></ul>" +
       '<p class="discret">Pour le flop 3, la place 1 est le tout dernier.</p>' +
       '<h3 id="r-estimation">Estimation</h3><p>Tu donnes un nombre, par exemple un taux de participation. Tu pars de 100 points et tu en perds un certain nombre par unité d’écart avec le vrai résultat. Ce nombre est indiqué sur chaque pari. Tu ne descends jamais sous 0.</p>' +
-      '<div class="carte calculette"><label class="champ" style="margin:0"><span>Écart avec le résultat, pour 10 points perdus par point d’écart</span>' +
+      '<div class="carte calculette"><label class="champ" style="margin:0"><span>Écart avec le résultat, pour 10 points retirés par point d’écart</span>' +
       '<input type="range" min="0" max="12" step="0.1" value="1.5" data-input="calc-ecart" aria-describedby="calc-ecart-sortie"></label>' +
       '<output id="calc-ecart-sortie">85<small>points à 1,5 point d’écart</small></output></div>' +
-      '<h3 id="r-scores">Scores</h3><p>Tu donnes le score de chaque candidat, en pourcentage des suffrages exprimés. Pour chaque candidat, tu pars de 100 points et tu en perds un certain nombre par point d’écart avec son vrai score, sans descendre sous 0. Tu gagnes la moyenne de ces points : au plus 100.</p>' +
-      '<p class="discret">Exemple, à 10 points perdus par point d’écart : tu donnes 30 % à un candidat qui fait 28 %, cela fait 80 points pour lui. Sur trois candidats à 80, 100 et 60 points, tu gagnes 80 points.</p>' +
+      '<h3 id="r-scores">Scores</h3><p>Tu donnes le score de chaque candidat, en % des suffrages exprimés. Chaque candidat te rapporte une note sur 100 : 100 si tu tombes pile, puis on retire des points pour chaque point de % d’écart avec son vrai score, sans descendre sous 0. Le nombre de points retirés est indiqué sur chaque pari. L’écart compte au dixième près : 87,8 pour un vrai score de 88,2, c’est 0,4 point d’écart. Tu gagnes la moyenne de ces notes.</p>' +
+      '<p class="discret">Exemple, à 10 points retirés par point d’écart : 30 % pour A qui fait 28 %, 2 points d’écart, note 80. 15 % pour B qui fait 15 %, note 100. 20 % pour C qui fait 24 %, 4 points d’écart, note 60. Moyenne : 80 points.</p>' +
       '<h3 id="r-vote">Mon vote</h3><p>Tous les noms sont proposés, même retirés ou pressentis, et tu peux écrire un choix libre. Facultatif et sans points. À chaque tour, tu peux dire pour qui tu vas voter et pour qui tu aimerais voter. Personne ne vérifie : tu peux répondre ce que tu veux. Les réponses du groupe ne sont dévoilées qu’une fois les résultats saisis. Elles servent au trophée du Grand Déçu.</p></section>' +
 
       '<section id="r-cloture"><h2>Clôture et secret des paris</h2>' +
@@ -1952,10 +1952,11 @@
     const rd = e.reglesDuels || { gain: 20, perte: 0 };
     html += '<div class="carte" style="margin-top:2rem"><h3 style="margin-top:0">Duels</h3>' +
       '<p class="petit discret">Une fois le pari résolu, le joueur qui a le plus de points sur ce pari gagne le duel. À égalité, rien ne bouge. Ces réglages s’appliquent à tous les duels, y compris ceux déjà joués : le classement est recalculé tout de suite. Avec une perte, un joueur peut reculer au classement après un duel perdu.</p>' +
-      '<div class="ligne" style="align-items:flex-end;gap:1rem">' +
-      '<label class="champ" style="margin:0;max-width:14rem"><span>Points gagnés par le gagnant</span><input type="number" min="0" max="300" step="1" value="' + esc(rd.gain) + '" data-regle-duel="gain"></label>' +
-      '<label class="champ" style="margin:0;max-width:14rem"><span>Points perdus par le perdant</span><input type="number" min="0" max="300" step="1" value="' + esc(rd.perte) + '" data-regle-duel="perte"><small>0 : le perdant ne perd rien.</small></label>' +
-      '<button type="button" class="bouton bouton-petit" data-action="regles-duels">Enregistrer</button></div></div>';
+      '<div class="reglages-duels">' +
+      '<label class="champ"><span>Gain du gagnant</span><input type="number" min="0" max="300" step="1" value="' + esc(rd.gain) + '" data-regle-duel="gain"></label>' +
+      '<label class="champ"><span>Perte du perdant</span><input type="number" min="0" max="300" step="1" value="' + esc(rd.perte) + '" data-regle-duel="perte"></label>' +
+      '<button type="button" class="bouton" data-action="regles-duels">Enregistrer</button></div>' +
+      '<p class="petit discret" style="margin:.5rem 0 0">En points, de 0 à 300. Une perte de 0 : le perdant ne perd rien.</p></div>';
     html += '<div class="carte carte-danger" style="margin-top:2rem"><h3 style="margin-top:0">Remise à zéro des tests</h3>' +
       '<p class="petit">Efface tous les paris des joueurs, tous les duels, tous les points et tous les résultats. Les paris repassent en attente de résultat ; leurs cotes redeviennent modifiables. Les trois cases d’avancement du tableau des candidats sont décochées, sinon les paris reliés seraient aussitôt résolus de nouveau. ' +
       "Sont gardés : les paris eux-mêmes, les candidats et les chiffres du tableau, les joueurs, les guildes et les invitations. À faire avant d’ouvrir le jeu pour de vrai. Pour un seul pari : sa page Modifier, « Effacer les paris des joueurs ».</p>" +
@@ -2004,7 +2005,7 @@
     if (ed.type === "estimation") {
       html += '<fieldset><legend>Réglages de l’estimation</legend><div class="grille-2">' +
         '<label class="champ"><span>Unité affichée</span><input type="text" maxlength="20" value="' + esc(cfg.unite || "") + '" data-edcfg="unite"></label>' +
-        '<label class="champ"><span>Points perdus par unité d’écart</span><input type="number" step="0.5" min="0.5" value="' + esc(cfg.pente || 10) + '" data-edcfg="pente"></label>' +
+        '<label class="champ"><span>Points retirés par unité d’écart</span><input type="number" step="0.5" min="0.5" value="' + esc(cfg.pente || 10) + '" data-edcfg="pente"></label>' +
         '<label class="champ"><span>Décimales acceptées</span><input type="number" min="0" max="2" value="' + esc(cfg.decimales || 0) + '" data-edcfg="decimales"></label><span></span>' +
         '<label class="champ"><span>Minimum</span><input type="number" value="' + esc(cfg.min !== undefined ? cfg.min : "") + '" data-edcfg="min"></label>' +
         '<label class="champ"><span>Maximum</span><input type="number" value="' + esc(cfg.max !== undefined ? cfg.max : "") + '" data-edcfg="max"></label>' +
@@ -2012,7 +2013,7 @@
     } else {
       if (ed.type === "scores") {
         html += '<fieldset><legend>Réglages des scores</legend><div class="grille-2">' +
-          '<label class="champ"><span>Points perdus par point d’écart</span><input type="number" step="0.5" min="0.5" value="' + esc(cfg.pente || 10) + '" data-edcfg="pente"><small>Pour chaque candidat, on part de 100 points. Le joueur gagne la moyenne.</small></label>' +
+          '<label class="champ"><span>Points retirés par point d’écart</span><input type="number" step="0.5" min="0.5" value="' + esc(cfg.pente || 10) + '" data-edcfg="pente"><small>Chaque candidat est noté sur 100. On retire ce nombre de points par point de % d’écart avec son vrai score, sans descendre sous 0. Le joueur gagne la moyenne des notes.</small></label>' +
           "</div></fieldset>";
       }
       const champCfg = (k, titre, aide, pas) => '<label class="champ"><span>' + titre + '</span><input type="number" step="' + (pas || 1) + '" min="0" value="' + esc(cfg[k] === undefined ? "" : cfg[k]) + '" data-edcfg="' + k + '">' + (aide ? "<small>" + aide + "</small>" : "") + "</label>";
@@ -2033,7 +2034,7 @@
           champCfg("pts_place", "Nom à la bonne place") +
           champCfg("pts_present", "Nom dans le top mais mal placé") +
           champCfg("pts_pct", "Score exact", "Bonus facultatif, par nom.") +
-          champCfg("pente_pct", "Points perdus par point d’écart sur le score", "", "0.5") + "</div></fieldset>";
+          champCfg("pente_pct", "Points retirés par point d’écart sur le score", "", "0.5") + "</div></fieldset>";
       }
       if (ed.type === "classement") {
         html += '<fieldset><legend>Réglages du classement</legend><div class="grille-2">' +

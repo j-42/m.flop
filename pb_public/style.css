@@ -1494,3 +1494,12 @@ th[aria-sort="ascending"] .tri, th[aria-sort="descending"] .tri { color: var(--e
   .dialogue-boutons.en-ligne { flex-direction: column-reverse; }
   .dialogue-boutons.en-ligne .bouton { width: 100%; }
 }
+
+/* Carte Duels : deux champs et le bouton alignés sur une ligne */
+.reglages-duels { display: grid; grid-template-columns: repeat(2, minmax(0, 12rem)) auto; gap: 1rem; align-items: end; justify-content: start; }
+.reglages-duels .champ { margin: 0; }
+.reglages-duels .champ span { white-space: nowrap; }
+@media (max-width: 520px) {
+  .reglages-duels { grid-template-columns: 1fr 1fr; }
+  .reglages-duels .bouton { grid-column: 1 / -1; }
+}

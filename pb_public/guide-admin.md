@@ -294,8 +294,8 @@ Saisis le résultat du 2nd tour des deux finalistes (total 100 %), le vote blanc
 | Un seul choix | 10 ÷ probabilité de la réponse, au plus 300 points. Sans cote (désistement, candidature, entartage) : un nombre de points fixe par bonne réponse, 100 par défaut ; un nom écrit par le joueur (candidature) : le double par défaut |
 | Oui ou non | Pour chaque bonne réponse, 10 ÷ probabilité de cette réponse ; la probabilité du non est le reste jusqu'à 100 % |
 | Classement | Bonne place : 10 ÷ probabilité ; présent mais mal placé : la moitié |
-| Estimation | 100 moins la pente fois l'écart, jamais sous 0 |
-| Scores | Pour chaque candidat, 100 moins la pente fois l'écart ; le joueur gagne la moyenne |
+| Estimation | 100 moins les « points retirés par unité d'écart » fois l'écart, jamais sous 0 |
+| Scores | Chaque candidat est noté sur 100 : 100 moins les « points retirés par point d'écart » fois l'écart en points de %, au dixième près, jamais sous 0. Le joueur gagne la moyenne des notes. Un score laissé vide compte 0. Exemple à 10 : écarts de 2, 0 et 4 points, notes 80, 100 et 60, moyenne 80 |
 | Nombres | Pour chaque candidat donné, 100 moins 200 fois l'écart divisé par le vrai nombre, pris à au moins 100 ; le joueur gagne la moyenne, plus le bonus par nombre tout pile, 200 par défaut |
 | Ralliements | Par candidat, bonne issue : « reste » 2, retrait 40, ralliement 40, plus 60 pour le bon rallié. Valeurs réglables dans le pari |
 | Top | Par nom : bonne place 30, mal placé 10, plus pour un score donné 20 moins 10 par point d'écart. Valeurs réglables dans le pari |
