@@ -155,7 +155,7 @@ def main():
     # Calendrier de l'élection : public, dates dans l'ordre, retour aux dates par défaut.
     code, r = appel("GET", "/api/jeu/accueil")
     cal = r.get("calendrier") or {}
-    verifier("calendrier public", code == 200 and len(cal.get("dates", {})) == 6, r)
+    verifier("calendrier public", code == 200 and len(cal.get("dates", {})) == 7, r)
     dates = dict(cal.get("dates", {}))
     desordre = dict(dates, decret=dates.get("debut_campagne"))
     code, r = appel("POST", "/api/jeu/admin/calendrier", {"dates": desordre, "estimees": {}}, ta)

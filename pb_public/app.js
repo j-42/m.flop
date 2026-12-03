@@ -1662,6 +1662,7 @@
     premier_tour: ["fin_parrainages", "premier_tour"], second_tour: ["premier_tour", "second_tour"],
   };
   const JALONS = [
+    ["cloture_parrainages", "Clôture des paris sur les parrainages"],
     ["decret", "Publication du décret de convocation"],
     ["fin_parrainages", "Fin de la collecte des parrainages"],
     ["premier_tour", "Premier tour : fermeture des bureaux de vote"],
@@ -1695,11 +1696,17 @@
     return e ? e.phase : etapes.length ? etapes[etapes.length - 1].phase : "campagne";
   }
   // Dates proposées pour un pari de cette étape : ouverture maintenant (ou au début de l'étape si elle n'a pas commencé),
-  // clôture à la fin de l'étape. null si l'étape est terminée.
+  // clôture à la fin de l'étape. Étape Parrainages : ouverture maintenant, clôture à la « clôture des paris sur les
+  // parrainages », avant le décret. null si cette clôture est passée.
   function datesEtape(phase) {
     const e = etapesJeu().find((x) => x.phase === phase);
     const t = Math.floor(maintenant() / 60000) * 60000;
-    if (!e || !e.fin || e.fin <= t) return null;
+    if (!e || !e.fin) return null;
+    if (phase === "parrainages") {
+      const c = dms(calendrierServeur().dates.cloture_parrainages);
+      return c > t ? { ouverture: new Date(t).toISOString(), cloture: new Date(c).toISOString() } : null;
+    }
+    if (e.fin <= t) return null;
     return { ouverture: new Date(Math.max(t, e.debut)).toISOString(), cloture: new Date(e.fin).toISOString() };
   }
 
@@ -2125,7 +2132,8 @@
   function aideEtape(ed) {
     const e = etapesJeu().find((x) => x.phase === ed.phase);
     if (!e) return "";
-    return "<small>Étape du " + jour(e.debut) + " au " + jour(e.fin) + (ed.id ? "." : ". Changer d’étape remplit l’ouverture et la clôture.") +
+    const parr = e.phase === "parrainages" ? " Ses paris ferment le " + jour(dms(calendrierServeur().dates.cloture_parrainages)) + ", avant le décret : les parrainages sont publiés dès le début de la collecte." : "";
+    return "<small>Étape du " + jour(e.debut) + " au " + jour(e.fin) + "." + parr + (ed.id ? "" : " Changer d’étape remplit l’ouverture et la clôture.") +
       ' <button type="button" class="bouton-lien" data-action="dates-etape">Prendre les dates de l’étape</button></small>';
   }
 
@@ -3099,6 +3107,7 @@
   // ---------- Calendrier de l'élection : dates des étapes ----------
   const CHAMPS_CALENDRIER = [
     ["debut_campagne", "Début de la campagne", "Début de l’étape Campagne et du jeu."],
+    ["cloture_parrainages", "Clôture des paris sur les parrainages", "Proposée pour les paris de l’étape Parrainages. Avant le décret : les parrainages sont publiés dès le début de la collecte."],
     ["decret", "Décret de convocation", "Fin de la campagne, début des parrainages."],
     ["fin_parrainages", "Fin des parrainages", "Fin de la collecte, début de l’étape 1er tour."],
     ["premier_tour", "1er tour", "Fermeture des bureaux de vote, 20:00. Début de l’étape 2nd tour."],
@@ -3120,9 +3129,10 @@
       '<div class="action-pari"><button type="button" class="bouton-lien" data-action="calendrier-defaut">Revenir aux dates 2027</button>' +
       '<button type="button" class="bouton bouton-rouge" data-action="enregistrer-calendrier">Enregistrer</button></div></div>';
     const etapes = etapesJeu();
-    html += '<h3>Étapes enregistrées</h3><div class="defile-tableau"><table class="admin-table"><thead><tr><th>Étape</th><th>Début</th><th>Fin</th><th></th></tr></thead><tbody>' +
+    html += '<h3>Étapes enregistrées</h3><div class="defile"><table class="admin-table"><thead><tr><th>Étape</th><th>Début</th><th>Fin</th><th></th></tr></thead><tbody>' +
       etapes.map((x) => "<tr><td>" + esc(x.nom) + "</td><td>" + esc(fmtComplet.format(new Date(x.debut))) + "</td><td>" + esc(fmtComplet.format(new Date(x.fin))) + "</td><td>" + (x.estimation ? '<span class="estimee">dates estimées</span>' : "") + "</td></tr>").join("") +
       "</tbody></table></div>" +
+      '<p class="petit">Paris de l’étape Parrainages : clôture proposée le ' + esc(fmtComplet.format(new Date(dms(c.dates.cloture_parrainages)))) + ".</p>" +
       (c.parDefaut ? '<p class="petit discret">Ce sont les dates par défaut, celles de la présidentielle 2027.</p>' : "");
     return html;
   }

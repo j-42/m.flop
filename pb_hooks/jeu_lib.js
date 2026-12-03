@@ -924,12 +924,15 @@ function ecrireReglesDuels(app, regles) {
 }
 
 // ---------- Calendrier de l'élection ----------
-// Six dates, dans l'ordre, en ISO UTC. Les quatre étapes s'enchaînent : chacune commence à la fin de la précédente.
+// Sept dates, dans l'ordre, en ISO UTC. Les quatre étapes s'enchaînent : chacune commence à la fin de la précédente.
+// « cloture_parrainages » : clôture proposée pour les paris de l'étape Parrainages, avant le décret, car le Conseil
+// constitutionnel publie les parrainages dès le début de la collecte.
 // Réglables par l'admin (reglages, clé « calendrier »). Par défaut : la présidentielle 2027, heure de Paris.
-const DATES_CALENDRIER = ["debut_campagne", "decret", "fin_parrainages", "premier_tour", "second_tour", "trophees"];
+const DATES_CALENDRIER = ["debut_campagne", "cloture_parrainages", "decret", "fin_parrainages", "premier_tour", "second_tour", "trophees"];
 const CALENDRIER_DEFAUT = {
   dates: {
     debut_campagne: "2026-10-31T23:00:00.000Z", // 1er novembre 2026, 0 h
+    cloture_parrainages: "2027-01-15T19:00:00.000Z", // 15 janvier 2027, 20 h : marge avant le décret
     decret: "2027-02-06T23:00:00.000Z", // 7 février 2027, 0 h : décret de convocation, au plus tard (estimation)
     fin_parrainages: "2027-03-12T17:00:00.000Z", // 12 mars 2027, 18 h (estimation)
     premier_tour: "2027-04-18T18:00:00.000Z", // 18 avril 2027, 20 h
@@ -956,7 +959,7 @@ function lireCalendrier(app) {
 // Contrôle et enregistre le calendrier saisi par l'admin. Renvoie le calendrier enregistré.
 function ecrireCalendrier(app, saisie) {
   const libelles = {
-    debut_campagne: "Début de la campagne", decret: "Décret de convocation", fin_parrainages: "Fin des parrainages",
+    debut_campagne: "Début de la campagne", cloture_parrainages: "Clôture des paris sur les parrainages", decret: "Décret de convocation", fin_parrainages: "Fin des parrainages",
     premier_tour: "1er tour", second_tour: "2nd tour", trophees: "Remise des trophées",
   };
   const dates = {};
@@ -966,7 +969,8 @@ function ecrireCalendrier(app, saisie) {
     if (!ms) throw new BadRequestError(libelles[k] + " : date manquante ou non valide.");
     if (i > 0) {
       const avant = DATES_CALENDRIER[i - 1];
-      const ok = k === "trophees" ? ms >= dateMs(dates[avant]) : ms > dateMs(dates[avant]);
+      // La remise des trophées peut tomber le jour du 2nd tour, et le décret le jour de la clôture des paris.
+      const ok = k === "trophees" || k === "decret" ? ms >= dateMs(dates[avant]) : ms > dateMs(dates[avant]);
       if (!ok) throw new BadRequestError(libelles[k] + " doit venir après « " + libelles[avant] + " ».");
     }
     dates[k] = new Date(ms).toISOString();

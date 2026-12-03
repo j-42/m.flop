@@ -18,7 +18,7 @@ Le tableau de bord `/_/` montre tous les pronos, y compris ceux des paris encore
 | Onglet | Contenu |
 |---|---|
 | Paris | La liste de tous les paris, avec leur état, triable par colonne (un clic sur l'en-tête trie, un second inverse). Boutons Modifier, Clore et Résultat. Création d'un nouveau pari. Cartes **Duels** (points du gagnant et du perdant) et **Remise à zéro des tests** |
-| Calendrier | Les dates de l'élection : début de la campagne, décret de convocation, fin des parrainages, 1er tour, 2nd tour, remise des trophées. Case « Date estimée » pour chacune. Bouton **Revenir aux dates 2027** |
+| Calendrier | Les dates de l'élection : début de la campagne, clôture des paris sur les parrainages, décret de convocation, fin des parrainages, 1er tour, 2nd tour, remise des trophées. Case « Date estimée » pour chacune. Bouton **Revenir aux dates 2027** |
 | Candidats | Le tableau unique des candidats : statuts, dates de déclaration et de retrait, ralliements, parrainages, sondages et résultats des deux tours. Les cases d'avancement du scrutin. Les contrôles. Les imports |
 | Guildes | Création et suppression des guildes, nom et couleur, fausses pubs et leurs réglages |
 | Médias | Image d'accueil, musique de fond, son « Valider mon pari » et sons des bords politiques |
@@ -259,24 +259,26 @@ Le résultat est le premier candidat du tableau qui reçoit une date de déclara
 Un nom écrit est juste s'il correspond au nom du gagnant dans le tableau, sans tenir compte des accents, des majuscules ni de la ponctuation. Pour une autre écriture (faute de frappe, surnom), la page **Résultat** du pari liste les noms écrits : coche ceux qui désignent le gagnant, puis **Enregistrer les noms validés** ; les points sont recalculés. Si personne ne s'est présenté avant la clôture, aucun nom écrit n'est juste.
 ## Le calendrier de l'élection
 
-Onglet **Calendrier**. Six dates, dans l'ordre, à l'heure de ton appareil :
+Onglet **Calendrier**. Sept dates, dans l'ordre, à l'heure de ton appareil :
 
 | Date | Rôle | Par défaut |
 |---|---|---|
 | Début de la campagne | Début de l'étape Campagne | 1er novembre 2026, 00:00 |
+| Clôture des paris sur les parrainages | Clôture proposée pour les paris de l'étape Parrainages | 15 janvier 2027, 20:00 |
 | Décret de convocation | Fin de la campagne, début des parrainages | 7 février 2027, 00:00, estimée |
 | Fin des parrainages | Fin de la collecte, début de l'étape 1er tour | 12 mars 2027, 18:00, estimée |
 | 1er tour | Fermeture des bureaux de vote, début de l'étape 2nd tour | 18 avril 2027, 20:00 |
 | 2nd tour | Fermeture des bureaux de vote, fin de la dernière étape | 2 mai 2027, 20:00 |
 | Remise des trophées | Date affichée dans le calendrier | 3 mai 2027, 00:00 |
 
-Chaque étape commence à la fin de la précédente. L'enregistrement est refusé si une date ne vient pas après la précédente ; la remise des trophées peut tomber le jour même du 2nd tour. Une étape est marquée « dates estimées » si sa date de début ou de fin est cochée « Date estimée ».
+Chaque étape commence à la fin de la précédente. L'enregistrement est refusé si une date ne vient pas après la précédente ; le décret peut tomber le jour de la clôture des paris sur les parrainages, et la remise des trophées le jour du 2nd tour. Une étape est marquée « dates estimées » si sa date de début ou de fin est cochée « Date estimée ».
 
 Ces dates s'affichent dans la page Calendrier (frise, étapes, dates clés, étape en cours) et dans la section « Les étapes » des règles. **Revenir aux dates 2027** remet les dates par défaut. Les textes de présentation des étapes sont dans `pb_public/config.js`.
 
 Les dates des paris existants ne changent jamais quand le calendrier change. Elles servent seulement à remplir les dates d'un pari :
 
 - **Nouveau pari** : il est créé dans l'étape en cours. Choisir une autre étape remplit l'ouverture et la clôture. Ouverture : maintenant, ou le début de l'étape si elle n'a pas commencé. Clôture : la fin de l'étape. Si l'étape est terminée, les dates ne changent pas.
+- **Étape Parrainages** : ouverture maintenant, clôture à la « Clôture des paris sur les parrainages ». La collecte commence à la publication du décret, et le Conseil constitutionnel publie les parrainages au moins deux fois par semaine dès les premiers jours : un pari encore ouvert pendant la collecte se jouerait en connaissant les compteurs. Le décret doit paraître au plus tard 10 semaines avant le 1er tour, sa date exacte n'est connue qu'à son adoption en Conseil des ministres : garde de la marge.
 - **Pari existant** : le bouton **Prendre les dates de l'étape**, sous le choix de l'étape, applique la même règle. Les nouvelles dates sont gardées à l'enregistrement du pari.
 
 ## Processus pas à pas, période par période
@@ -292,7 +294,9 @@ Les dates des paris existants ne changent jamais quand le calendrier change. Ell
 
 ### Avant le début de la collecte des parrainages
 
-Publie les deux paris des parrainages et « Combien de candidats sur la liste officielle ? ». Ferme-les avant les premières publications du Conseil constitutionnel, qui rendent la réponse évidente : au plus tard la veille de la publication du décret de convocation.
+Publie les deux paris des parrainages et « Combien de candidats sur la liste officielle ? ». Ferme-les avant les premières publications du Conseil constitutionnel, qui rendent la réponse évidente : au plus tard la veille de la publication du décret de convocation. Dans l'étape Parrainages, leur clôture est préremplie avec la « Clôture des paris sur les parrainages » de l'onglet Calendrier.
+
+Une candidature peut encore apparaître pendant la collecte : est candidat quiconque réunit 500 parrainages valides avant la fin de la collecte. Un candidat ajouté au tableau après la clôture d'un pari n'y est pas ajouté ; « Combien de candidats sur la liste officielle ? » compte tous les candidats au statut « Officiel ».
 
 ### À la publication de la liste officielle, mi-mars 2027
 
