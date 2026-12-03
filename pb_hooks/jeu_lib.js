@@ -190,12 +190,15 @@ function pointsBruts(pari, reponse, resultat) {
   } else if (pari.type === "nombres") {
     // Pour chaque candidat donné : 100 points moins l'écart relatif, puis la moyenne.
     // Plus un bonus pour chaque nombre tout pile.
+    // Un candidat retiré (resultat.retires) ne compte ni dans la moyenne, ni pour le bonus.
     const reels = resultat.valeurs || {};
     const donnes = reponse.valeurs || {};
+    const retires = resultat.retires || [];
     let total = 0;
     let n = 0;
     let piles = 0;
     Object.keys(donnes).forEach((id) => {
+      if (retires.indexOf(id) >= 0) return;
       const reel = Number(reels[id]);
       const v = Number(donnes[id]);
       if (reels[id] === undefined || reels[id] === null || !isFinite(reel) || !isFinite(v)) return;
@@ -233,10 +236,11 @@ function pointsBruts(pari, reponse, resultat) {
     });
   } else if (pari.type === "oui_non") {
     const oui = resultat.oui || [];
+    const retires = resultat.retires || [];
     const reps = reponse.reponses || {};
     Object.keys(reps).forEach((id) => {
       const o = trouverOption(options, id);
-      if (!o) return;
+      if (!o || retires.indexOf(id) >= 0) return;
       const estOui = oui.indexOf(id) >= 0;
       if (reps[id] === "oui" && estOui) brut += pointsProba(o.pct);
       if (reps[id] === "non" && !estOui) brut += pointsProba(100 - Number(o.pct));
@@ -456,6 +460,9 @@ function normaliserReponse(pari, r) {
 function normaliserResultat(pari, r) {
   r = r || {};
   const ids = (pari.options || []).map((o) => o.id);
+  // Paris sur les parrainages : candidats retirés, qui ne comptent pas (voir idsRetires).
+  const retires = Array.isArray(r.retires) ? r.retires.map(String).filter((id) => ids.indexOf(id) >= 0) : [];
+  const avecRetires = (sortie) => { if (retires.length) sortie.retires = retires; return sortie; };
   if (pari.type === "choix") {
     // « Le prochain qui se présente » : le gagnant peut être absent des réponses du pari ; ses noms
     // servent à reconnaître les noms écrits par les joueurs.
@@ -465,22 +472,23 @@ function normaliserResultat(pari, r) {
     const autres = (r.ex_aequo || []).filter((id) => (avecNoms || ids.indexOf(id) >= 0) && id !== r.option);
     if (autres.length) sortie.ex_aequo = autres;
     if (avecNoms) sortie.noms = r.noms.map((x) => String(x).slice(0, 80));
-    return sortie;
+    return avecRetires(sortie);
   }
   if (pari.type === "oui_non") {
-    return { oui: (r.oui || []).filter((id) => ids.indexOf(id) >= 0) };
+    return avecRetires({ oui: (r.oui || []).filter((id) => ids.indexOf(id) >= 0) });
   }
   if (pari.type === "nombres") {
     const valeurs = {};
     const src = r.valeurs || {};
     (pari.options || []).forEach((o) => {
+      if (retires.indexOf(o.id) >= 0) return;
       const brut = src[o.id];
       if (brut === "" || brut === null || brut === undefined) throw erreur("Indique le nombre réel de « " + o.label + " » (0 s'il n'en a aucun).");
       const v = Number(String(brut).replace(",", "."));
       if (!isFinite(v) || v < 0 || Math.round(v) !== v) throw erreur("Le nombre de « " + o.label + " » doit être un entier positif.");
       valeurs[o.id] = v;
     });
-    return { valeurs: valeurs };
+    return avecRetires({ valeurs: valeurs });
   }
   if (pari.type === "ralliements") {
     const issues = {};
@@ -653,6 +661,10 @@ function normaliserPari(b) {
     if (!lien) throw erreur("Lien inconnu avec le tableau des candidats.");
     if (lien.type !== b.type) throw erreur("« " + lien.nom + " » demande un pari de type " + NOMS_TYPES[lien.type] + ".");
     config.lien = cfg.lien;
+    // Seuil de cote des 500 signatures : enregistré seulement s'il est saisi (10 % sinon, voir coteMinParrainages).
+    if (cfg.lien === "parrainages_nb" && cfg.cote_min !== undefined && cfg.cote_min !== "" && cfg.cote_min !== null) {
+      config.cote_min = nombreCfg("cote_min", 10, 0, 99, "La cote minimale des 500 signatures");
+    }
     if (lien.sansCotes) {
       if (config.points_fixes === undefined) config.points_fixes = 100;
       delete config.pct_ajout;
@@ -1461,6 +1473,14 @@ function enLiceAOuverture(ctx, p) {
   return ctx.candidats.filter((c) => enLiceA(c, t));
 }
 
+// En lice à l'ouverture, plus les candidats déclarés depuis et encore en lice, jusqu'à la clôture.
+// Paris des parrainages : un candidat qui se déclare pendant que le pari est ouvert y entre.
+function enLiceDepuisOuverture(ctx, p) {
+  const ouverture = dateMs(p.ouverture) || Date.now();
+  const t = Math.min(Date.now(), dateMs(p.cloture) || Date.now());
+  return ctx.candidats.filter((c) => enLiceA(c, ouverture) || enLiceA(c, t));
+}
+
 // Le premier événement (retrait ou déclaration) parmi les réponses d'un pari, entre son ouverture et sa clôture.
 // Sans événement une fois le pari clos : « Personne avant la clôture ».
 // tous : tout candidat du tableau compte, pas seulement les réponses du pari (« Le prochain qui se présente »).
@@ -1576,14 +1596,14 @@ function valeurTour(ctx, tour, champ, drapeau) {
 // resultat(ctx, pari) : le résultat officiel, ou null tant qu'il n'est pas connu.
 const LIENS = {
   parrainages: {
-    nom: "Les 500 signatures", type: "oui_non",
+    nom: "Les 500 signatures", type: "oui_non", sansRetires: true,
     options: (ctx) => ctx.candidats.filter((c) => c.statut === "declare" || c.statut === "officiel" || c.statut === "non_retenu")
       .map((c) => ({ id: c.id, label: c.nom, pct: c.cote_parrainages })),
-    resultat: (ctx) => ctx.scrutin.liste_officielle ? { oui: ctx.candidats.filter((c) => c.statut === "officiel").map((c) => c.id) } : null,
+    resultat: (ctx, p) => ctx.scrutin.liste_officielle ? { oui: officielsParrainages(ctx).map((c) => c.id), retires: idsRetires(ctx, p) } : null,
   },
   nb_officiels: {
     nom: "Le nombre de candidats officiels", type: "estimation", options: null,
-    resultat: (ctx) => ctx.scrutin.liste_officielle ? { valeur: ctx.candidats.filter((c) => c.statut === "officiel").length } : null,
+    resultat: (ctx) => ctx.scrutin.liste_officielle ? { valeur: officielsParrainages(ctx).length } : null,
   },
   podium_t1: {
     nom: "Le podium du 1er tour", type: "classement",
@@ -1696,34 +1716,23 @@ const LIENS = {
 
   // ---------- Parrainages ----------
   parrainages_nb: {
-    nom: "Le nombre de parrainages", type: "nombres",
-    options: (ctx, p) => optionsCandidats(enLiceAOuverture(ctx, p), null),
+    nom: "Le nombre de parrainages", type: "nombres", sansRetires: true, ajoutsOuverts: true,
+    // Seuls les candidats dont la cote des 500 signatures atteint le seuil du pari (coteMinParrainages) :
+    // sans ce seuil, répondre 0 pour les candidats sans soutien rapporterait des points presque à coup sûr.
+    options: (ctx, p) => optionsCandidats(enLiceDepuisOuverture(ctx, p).filter((c) => atteintSeuil(c, coteMinParrainages(p))), null),
     // Un candidat absent de la publication du Conseil constitutionnel a 0 parrainage.
     resultat: (ctx, p) => {
       if (!ctx.scrutin.liste_officielle) return null;
       const parId = {};
       ctx.candidats.forEach((c) => { parId[c.id] = c; });
       const valeurs = {};
-      (p.options || []).forEach((o) => { const c = parId[o.id]; valeurs[o.id] = c && c.parrainages !== null ? c.parrainages : 0; });
-      return { valeurs: valeurs };
-    },
-  },
-  boulet_parrainages: {
-    nom: "Le Boulet des signatures", type: "choix", cotesManuelles: true,
-    options: (ctx, p) => optionsCandidats(enLiceAOuverture(ctx, p), null),
-    // Le moins de parrainages parmi les réponses du pari qui ne se sont pas retirées avant la clôture.
-    resultat: (ctx, p) => {
-      if (!ctx.scrutin.liste_officielle) return null;
-      const ids = (p.options || []).map((o) => o.id);
-      const cloture = dateMs(p.cloture);
-      const encore = ctx.candidats.filter((c) => ids.indexOf(c.id) >= 0 && !(c.date_retrait && debutJourParis(c.date_retrait) <= cloture) && !(c.statut === "retire" && !c.date_retrait));
-      if (!encore.length) return null;
-      const nbDe = (c) => (c.parrainages === null ? 0 : c.parrainages);
-      const min = Math.min.apply(null, encore.map(nbDe));
-      const qui = encore.filter((c) => nbDe(c) === min).map((c) => c.id);
-      const sortie = { option: qui[0] };
-      if (qui.length > 1) sortie.ex_aequo = qui.slice(1);
-      return sortie;
+      const retires = idsRetires(ctx, p);
+      (p.options || []).forEach((o) => {
+        if (retires.indexOf(o.id) >= 0) return;
+        const c = parId[o.id];
+        valeurs[o.id] = c && c.parrainages !== null ? c.parrainages : 0;
+      });
+      return { valeurs: valeurs, retires: retires };
     },
   },
 
@@ -1769,11 +1778,67 @@ const LIENS = {
 
 // La case d'avancement du scrutin qui déclenche le résultat de chaque pari relié.
 const ETAPE_DES_LIENS = {
-  parrainages: "liste_officielle", nb_officiels: "liste_officielle", parrainages_nb: "liste_officielle", boulet_parrainages: "liste_officielle",
+  parrainages: "liste_officielle", nb_officiels: "liste_officielle", parrainages_nb: "liste_officielle",
   podium_t1: "resultats_t1", flop_t1: "resultats_t1", boulet_t1: "resultats_t1", en_tete_t1: "resultats_t1", scores_t1: "resultats_t1",
   abstention_t1: "resultats_t1", participation_t1: "resultats_t1", blanc_t1: "resultats_t1", vote_t1: "resultats_t1",
   elu: "resultats_t2", score_vainqueur_t2: "resultats_t2", scores_t2: "resultats_t2", abstention_t2: "resultats_t2", blanc_t2: "resultats_t2", vote_t2: "resultats_t2",
 };
+
+// Paris sur les parrainages (liens « sansRetires ») : un candidat au statut « Retiré » ne compte pas, quelle que soit
+// la date de son retrait. Sinon, parier après un retrait rapporterait des points sans risque (0 parrainage, « non »
+// aux 500 signatures), et celui qui a parié avant serait pénalisé.
+// Un retrait compte seulement s'il a lieu au plus tard à la fin des parrainages (calendrier) : après, le résultat
+// des parrainages est connu et ne doit plus changer. Un « Retiré » sans date compte comme retiré depuis toujours.
+function finParrainages(ctx) {
+  if (ctx._cache.finParrainages === undefined) ctx._cache.finParrainages = dateMs(lireCalendrier(ctx.app).dates.fin_parrainages);
+  return ctx._cache.finParrainages;
+}
+function retireAvantFinParrainages(ctx, c) {
+  if (c.statut !== "retire") return false;
+  return !c.date_retrait || debutJourParis(c.date_retrait) <= finParrainages(ctx);
+}
+function idsRetires(ctx, p) {
+  const ids = (p.options || []).map((o) => o.id);
+  return ctx.candidats.filter((c) => ids.indexOf(c.id) >= 0 && retireAvantFinParrainages(ctx, c)).map((c) => c.id);
+}
+// Les candidats officiels pour les paris des parrainages : statut « Officiel », plus ceux retirés après la fin
+// des parrainages avec 500 parrainages ou plus (ils avaient leurs signatures).
+function officielsParrainages(ctx) {
+  return ctx.candidats.filter((c) => c.statut === "officiel" ||
+    (c.statut === "retire" && !retireAvantFinParrainages(ctx, c) && c.parrainages !== null && c.parrainages >= 500));
+}
+// Seuil de cote des 500 signatures pour « Le nombre de parrainages » : 10 % par défaut, réglable dans le pari.
+// 0 : tous les candidats en lice.
+function coteMinParrainages(p) {
+  const v = Number((p.config || {}).cote_min);
+  const brut = (p.config || {}).cote_min;
+  return brut === undefined || brut === null || brut === "" || !isFinite(v) ? 10 : v;
+}
+function atteintSeuil(c, seuil) {
+  if (!seuil) return true;
+  return c.cote_parrainages !== null && c.cote_parrainages !== undefined && c.cote_parrainages >= seuil;
+}
+
+// Au moment de parier : les réponses sur un candidat retiré sont enlevées (oui/non, nombres) ou refusées (choix).
+function sansReponsesRetires(app, pari, reponse) {
+  const lien = LIENS[(pari.config || {}).lien];
+  if (!lien || !lien.sansRetires) return reponse;
+  const retires = {};
+  const ctx = contexteTableau(app);
+  ctx.candidats.forEach((c) => { if (retireAvantFinParrainages(ctx, c)) retires[c.id] = true; });
+  if (pari.type === "choix") {
+    if (retires[reponse.option]) throw erreur("Ce candidat s’est retiré : il ne compte plus dans ce pari. Choisis-en un autre.");
+    return reponse;
+  }
+  const champ = pari.type === "oui_non" ? "reponses" : pari.type === "nombres" ? "valeurs" : "";
+  if (!champ) return reponse;
+  const garde = {};
+  Object.keys(reponse[champ] || {}).forEach((id) => { if (!retires[id]) garde[id] = reponse[champ][id]; });
+  if (!Object.keys(garde).length) throw erreur("Ces candidats se sont retirés : ils ne comptent plus dans ce pari. Réponds pour au moins un candidat encore en lice.");
+  const sortie = Object.assign({}, reponse);
+  sortie[champ] = garde;
+  return sortie;
+}
 
 // Contrôles de cohérence du tableau avant enregistrement. Renvoie la liste des erreurs bloquantes.
 // lignes : candidats tels qu'ils vont être enregistrés ; scrutin : cases et chiffres hors candidats.
@@ -1820,7 +1885,7 @@ function controlesTableau(lignes, scrutin) {
 
 // Les réponses d'un pari relié, d'après le tableau. Sans pronos, la liste et les cotes suivent le tableau.
 // Avec des pronos, rien ne change, sauf sur un oui/non ou « Mon vote » encore ouvert : on peut y ajouter des noms.
-// Cotes manuelles (désistement, candidature, entartage, Boulet des signatures) : la liste vient du tableau,
+// Cotes manuelles (liens « cotesManuelles ») : la liste vient du tableau,
 // la cote de chaque réponse est saisie dans le pari. Une réponse ajoutée après le premier pari reçoit
 // la cote prévue pour les ajouts (5 % par défaut).
 function optionsReliees(pari, ctx, nbPronos, maintenant) {
@@ -1832,7 +1897,9 @@ function optionsReliees(pari, ctx, nbPronos, maintenant) {
     const avant = {};
     (pari.options || []).forEach((o) => { avant[o.id] = o; });
     const ajout = nombreOuNull((pari.config || {}).pct_ajout);
-    cible = cible.map((o) => ({ id: o.id, label: o.label, pct: avant[o.id] ? avant[o.id].pct : nbPronos ? (ajout === null ? 5 : ajout) : null }));
+    // Un nom ajouté à un pari déjà publié prend la « cote d'un nom ajouté » ; dans un brouillon, l'admin la saisit.
+    const publie = nbPronos || pari.statut !== "brouillon";
+    cible = cible.map((o) => ({ id: o.id, label: o.label, pct: avant[o.id] ? avant[o.id].pct : publie ? (ajout === null ? 5 : ajout) : null }));
   }
   if (!nbPronos) return cible;
   const clos = maintenant >= dateMs(pari.cloture);
@@ -1840,7 +1907,8 @@ function optionsReliees(pari, ctx, nbPronos, maintenant) {
   if (clos || !ajoutsPossibles) return pari.options;
   const deja = {};
   (pari.options || []).forEach((o) => { deja[o.id] = true; });
-  const ajouts = cible.filter((o) => !deja[o.id] && (pari.type === "vote" || lien.sansCotes || o.pct !== null));
+  // Un nom ajouté en cours de pari doit avoir sa cote, sauf dans les paris sans cote.
+  const ajouts = cible.filter((o) => !deja[o.id] && (pari.type === "vote" || pari.type === "nombres" || lien.sansCotes || o.pct !== null));
   return (pari.options || []).concat(ajouts);
 }
 
@@ -2526,7 +2594,7 @@ module.exports = {
   trouver, tous, exigerAdmin, stable, recalculerPoints,
   guildeDepuisRecord, candidatDepuisRecord, duelDepuisRecord,
   NOMS_TYPES, LIENS, nombreOuNull, ajusterSomme, cotesPremierTour, cotesSecondTour, moyennesSondages, rapprocher, slug,
-  lireCalendrier, ecrireCalendrier, calendrierParDefaut,
+  lireCalendrier, ecrireCalendrier, calendrierParDefaut, sansReponsesRetires,
   ETAPE_DES_LIENS, controlesTableau, MEDIAS, EXTENSIONS_MEDIAS, lireMedias, recordMedia, infosPub, accepteNomLibre, pointsLibre, rouvrir, effacerPronosDuPari, lireIgnores, ecrireIgnores, ajouterIgnore,
   importerCandidats, calculerCotesParrainages, derniereCandidature, coteParrainages,
   renommerDansParis, etatTableau, lireScrutin, ecrireScrutin, donneesCandidat, contexteTableau, optionsReliees, synchroniserParis, cotesAffichees, importerSondages,

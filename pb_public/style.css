@@ -1296,9 +1296,12 @@ input[type="color"] { width: 3.5rem; height: 2.75rem; padding: .125rem; border: 
 .tableau-candidats select[data-tab="bord"] { min-width: 10rem; }
 .tableau-candidats input[data-tab="date_declaration"], .tableau-candidats input[data-tab="date_retrait"] { width: 8rem; min-width: 8rem; }
 .tableau-candidats select[data-tab="rallie_a"] { min-width: 10rem; }
-.tableau-candidats td.pct { width: auto; }
-.tableau-candidats td.pct input { min-width: 6.5rem; width: 6.5rem; text-align: right; padding-right: .25rem; }
-.tableau-candidats input[data-tab="parrainages"] { min-width: 6.5rem; width: 6.5rem; }
+/* Colonnes de chiffres : même largeur partout, le champ remplit sa cellule (pas de vide à gauche). */
+.tableau-candidats th.num { width: 7rem; min-width: 7rem; }
+.tableau-candidats th.num .tri { white-space: normal; text-align: right; }
+.tableau-candidats th.num small { white-space: nowrap; }
+.tableau-candidats td.pct { width: 7rem; }
+.tableau-candidats td.pct input { min-width: 6.5rem; width: 100%; text-align: right; padding-right: .25rem; }
 .tableau-candidats thead tr.groupes th { text-align: center; color: var(--encre); font-size: .875rem; border-bottom: 2px solid var(--encre); }
 .tableau-candidats thead tr.groupes th:empty { border-bottom: 0; }
 .tableau-candidats thead th small { font-weight: 400; color: var(--ardoise); }
@@ -1507,3 +1510,6 @@ th[aria-sort="ascending"] .tri, th[aria-sort="descending"] .tri { color: var(--e
 /* Admin, onglet Calendrier : une date par bloc, la case « Date estimée » dessous. */
 .champ-calendrier { margin-bottom: 1.25rem; }
 .champ-calendrier .champ { margin-bottom: .25rem; }
+
+/* Paris des parrainages : candidat retiré, qui ne compte pas. */
+.ligne-on.retire, .scores-saisie tr.retire { opacity: .55; }

@@ -187,6 +187,7 @@ Autres éléments de `main.pb.js` :
 - Paris sans cote (désistement, candidature, entartage) : `config.points_fixes`.
 - Estimations, scores, nombres, ralliements, top : barèmes de proximité décrits dans `pointsBruts`.
 - Points finaux : `round(pointsBruts × coef)`. `recalculerPoints` recalcule tous les pronos d'un pari ; tout changement de résultat passe par lui.
+- Paris des parrainages (liens marqués `sansRetires` : `parrainages`, `parrainages_nb`) : un candidat retiré au plus tard à la fin des parrainages du calendrier (`retireAvantFinParrainages` ; « Retiré » sans date : depuis toujours) ne compte pas. Retiré après, avec 500 parrainages ou plus : compté comme officiel (`officielsParrainages`, aussi pour `nb_officiels`). Le résultat porte `retires` (`idsRetires`), que `normaliserResultat` garde et que `pointsBruts` saute (oui/non, nombres) ; le Boulet l'exclut du calcul. Au moment de parier, `sansReponsesRetires` enlève les réponses sur un retiré (oui/non, nombres) ou refuse le choix. Côté client : `retireIgnore`, champs désactivés et mention « Retiré, ne compte pas ». Réponses de `parrainages_nb` : `enLiceDepuisOuverture` (en lice à l'ouverture, plus les déclarés depuis, jusqu'à la clôture), filtrés par la cote des 500 signatures ≥ `config.cote_min` (`coteMinParrainages`, 10 % par défaut, 0 = pas de filtre), avec `ajoutsOuverts` pour qu'un nom s'ajoute après les premiers paris. Dans un pari à cotes saisies (`cotesManuelles`) déjà publié, un nom ajouté prend `config.pct_ajout` (5 % par défaut). Le lien `boulet_parrainages` est supprimé (migration `1700000600`).
 - Duel : un par joueur et par pari. Le vainqueur, celui qui a le plus de points sur ce pari, gagne `gain` points ; le perdant perd `perte` points. Les deux valeurs viennent de `reglages`, clé `duels` (`lireReglesDuels`, 20 et 0 par défaut), réglées par la route `admin/regles-duels` et envoyées au client dans `etat.reglesDuels`. Elles s'appliquent à tous les duels, car le classement est recalculé à chaque appel. Un duel est annulé si l'un des deux n'a pas parié.
 - Classement, grades et trophées : `classementComplet` et `calculerTrophees`. Les grades et leurs seuils sont dans `config.js`.
 - Le texte des règles affiché aux joueurs (page Règles, `app.js`) doit décrire ces calculs.
@@ -197,7 +198,7 @@ Autres éléments de `main.pb.js` :
 
 | Groupe | Liens | Résultat déclenché par |
 |---|---|---|
-| Parrainages | `parrainages`, `nb_officiels`, `parrainages_nb`, `boulet_parrainages` | `liste_officielle` |
+| Parrainages | `parrainages`, `nb_officiels`, `parrainages_nb` | `liste_officielle` |
 | 1er tour | `en_tete_t1`, `podium_t1`, `flop_t1`, `boulet_t1`, `scores_t1`, `abstention_t1`, `participation_t1`, `blanc_t1`, `vote_t1` | `resultats_t1` |
 | 2nd tour | `elu`, `score_vainqueur_t2`, `scores_t2`, `abstention_t2`, `blanc_t2`, `vote_t2` | `resultats_t2` |
 | Campagne | `desistement`, `candidature`, `ralliements` | Les dates de retrait, de déclaration et le ralliement saisis dans le tableau |
@@ -276,6 +277,7 @@ Le texte de la page Règles (`app.js`), le guide d'administration et le README d
 - Chaque migration est idempotente : elle vérifie l'existence d'un champ ou d'une collection avant de l'ajouter.
 - Une migration qui crée ou modifie des paris de départ ne touche pas aux paris qui ont déjà des pronos, ni à ceux que l'admin a renommés.
 - La fonction de retour arrière (second argument de `migrate`) annule l'évolution.
+- Exception : `1700000600_sans_boulet_signatures` retire le pari « Le Boulet des signatures ». Sans pronos, il redevient le Boulet du 1er tour en brouillon ; avec pronos, il est supprimé avec ses pronos, duels et historique. Pas de retour arrière.
 
 ## 12. Tests
 

@@ -47,7 +47,6 @@
     blanc_t2: ["Le vote blanc au 2nd tour", "estimation"],
     vote_t2: ["Mon vote au 2nd tour", "vote"],
     parrainages_nb: ["Le nombre de parrainages", "nombres"],
-    boulet_parrainages: ["Le Boulet des signatures", "choix", "manuel"],
     desistement: ["Le prochain qui se désiste", "choix", "fixe"],
     candidature: ["Le prochain qui se présente", "choix", "fixe"],
     ralliements: ["Les ralliements", "ralliements"],
@@ -1115,6 +1114,19 @@
     });
   }
 
+  // Paris sur les parrainages : un candidat retiré ne compte pas, quelle que soit la date de son retrait.
+  // On ne peut plus répondre pour lui, et ses réponses ne rapportent rien (même règle sur le serveur).
+  // Un retrait après la fin des parrainages ne compte pas : le résultat des parrainages est alors connu.
+  const LIENS_SANS_RETIRES = ["parrainages", "parrainages_nb"];
+  function retireIgnore(p, id) {
+    if (LIENS_SANS_RETIRES.indexOf((p.config || {}).lien) < 0) return false;
+    const c = (S.etat.candidats || []).find((x) => x.id === id);
+    if (!c || c.statut !== "retire") return false;
+    const cal = calendrierServeur();
+    return !c.date_retrait || !cal || dms(c.date_retrait + "T00:00") <= dms(cal.dates.fin_parrainages);
+  }
+  const MENTION_RETIRE = "Retiré, ne compte pas";
+
   function formulaire(p, s, desactive) {
     const dis = desactive ? " disabled" : "";
     const opts = p.options || [];
@@ -1123,9 +1135,10 @@
         opts.map((o) => {
           const sel = s.option === o.id;
           const fixes = pointsFixesDe(p);
-          return '<button type="button" class="bulletin" role="radio" aria-checked="' + sel + '" data-action="choisir" data-pari="' + esc(p.id) + '" data-option="' + esc(o.id) + '" data-cle="o-' + esc(o.id) + '" data-nom="' + esc(norm(o.label)) + '"' + dis + ">" +
-            '<span class="bulletin-nom">' + esc(o.label) + '</span><span class="bulletin-parti">' + esc(partiDe(o.id)) + "</span>" +
-            (fixes !== null ? '<span class="bulletin-gain"><b>+' + nb(avecCoef(p, fixes)) + "</b></span>"
+          const ret = retireIgnore(p, o.id);
+          return '<button type="button" class="bulletin' + (ret ? " retire" : "") + '" role="radio" aria-checked="' + sel + '" data-action="choisir" data-pari="' + esc(p.id) + '" data-option="' + esc(o.id) + '" data-cle="o-' + esc(o.id) + '" data-nom="' + esc(norm(o.label)) + '"' + (ret ? " disabled" : dis) + ">" +
+            '<span class="bulletin-nom">' + esc(o.label) + '</span><span class="bulletin-parti">' + esc(ret ? MENTION_RETIRE : partiDe(o.id)) + "</span>" +
+            (ret ? "" : fixes !== null ? '<span class="bulletin-gain"><b>+' + nb(avecCoef(p, fixes)) + "</b></span>"
               : o.pct !== null && o.pct !== undefined ? '<span class="bulletin-gain"><b>+' + nb(avecCoef(p, pointsProba(o.pct))) + "</b><small>" + pctTxt(o.pct) + "</small></span>" : "") +
             "</button>";
         }).join("") + "</div>" +
@@ -1142,6 +1155,10 @@
         champFiltre(p) + '<div class="oui-non">' +
         opts.map((o) => {
           const v = reps[o.id] || "";
+          if (retireIgnore(p, o.id)) {
+            return '<div class="ligne-on retire" data-nom="' + esc(norm(o.label)) + '"><span class="nom">' + esc(o.label) + "<small>" + MENTION_RETIRE + "</small></span>" +
+              '<div class="segment" role="group" aria-label="' + esc(o.label) + '"><button type="button" aria-pressed="false" disabled>Oui</button><button type="button" aria-pressed="false" disabled>Non</button></div></div>';
+          }
           const gOui = o.pct !== null && o.pct !== undefined ? "+" + nb(avecCoef(p, pointsProba(o.pct))) : "";
           const gNon = o.pct !== null && o.pct !== undefined ? "+" + nb(avecCoef(p, pointsProba(100 - o.pct))) : "";
           return '<div class="ligne-on" data-nom="' + esc(norm(o.label)) + '"><span class="nom">' + esc(o.label) + "<small>" + esc(partiDe(o.id)) + (o.pct !== null && o.pct !== undefined ? (partiDe(o.id) ? ", " : "") + "oui à " + pctTxt(o.pct) : "") + "</small></span>" +
@@ -1157,8 +1174,8 @@
       return '<p class="discret petit">' + nb(n) + " nombre" + (n > 1 ? "s" : "") + " sur " + nb(opts.length) + " candidats. Tu réponds pour autant de noms que tu veux. Bonus pour un nombre tout pile : +" +
         nb(avecCoef(p, Number(p.config.bonus_pile === undefined ? 200 : p.config.bonus_pile))) + " points.</p>" +
         champFiltre(p) + '<div class="carte"><div class="defile"><table class="admin-table scores-saisie"><tbody>' +
-        opts.map((o) => '<tr data-nom="' + esc(norm(o.label)) + '"><td><strong>' + esc(o.label) + '</strong><br><small class="discret">' + esc(partiDe(o.id)) + "</small></td>" +
-          '<td class="pct"><input type="number" inputmode="numeric" step="1" min="0" max="5000" value="' + esc(v[o.id] === undefined || v[o.id] === null ? "" : v[o.id]) + '" data-input="nombre" data-pari="' + esc(p.id) + '" data-option="' + esc(o.id) + '" data-cle="nb-' + esc(o.id) + '" aria-label="Parrainages de ' + esc(o.label) + '"' + dis + "></td></tr>"
+        opts.map((o) => { const ret = retireIgnore(p, o.id); return '<tr data-nom="' + esc(norm(o.label)) + '"' + (ret ? ' class="retire"' : "") + '><td><strong>' + esc(o.label) + '</strong><br><small class="discret">' + esc(ret ? MENTION_RETIRE : partiDe(o.id)) + "</small></td>" +
+          '<td class="pct"><input type="number" inputmode="numeric" step="1" min="0" max="5000" value="' + (ret ? "" : esc(v[o.id] === undefined || v[o.id] === null ? "" : v[o.id])) + '" data-input="nombre" data-pari="' + esc(p.id) + '" data-option="' + esc(o.id) + '" data-cle="nb-' + esc(o.id) + '" aria-label="Parrainages de ' + esc(o.label) + '"' + (ret ? " disabled" : dis) + "></td></tr>"; }
         ).join("") + "</tbody></table></div></div>";
     }
     if (p.type === "ralliements") {
@@ -1373,7 +1390,7 @@
       html += '<ul class="barres">' + lignes.map((o) => {
         const nO = oui[o.id] || 0;
         const nN = non[o.id] || 0;
-        const verdict = res ? ((res.oui || []).indexOf(o.id) >= 0 ? '<span class="marque-resultat">Résultat : oui</span>' : "Résultat : non") : "";
+        const verdict = (res && (res.retires || []).indexOf(o.id) >= 0) || (!res && retireIgnore(p, o.id)) ? MENTION_RETIRE : res ? ((res.oui || []).indexOf(o.id) >= 0 ? '<span class="marque-resultat">Résultat : oui</span>' : "Résultat : non") : "";
         return '<li class="barre barre-double"><span class="etiquette">' + esc(o.label) + (verdict ? "<small>" + verdict + "</small>" : "") + '</span><span class="piste">' +
           '<span class="oui" style="width:' + Math.round((nO / max) * 100) + '%"></span><span class="non" style="width:' + Math.round((nN / max) * 100) + '%"></span></span>' +
           '<span class="valeur">' + nO + "/" + nN + "</span></li>";
@@ -1409,7 +1426,7 @@
       const lignes = p.options.filter((o) => moy[o.id] !== undefined).sort((a, b) => (nbs[b.id] || 0) - (nbs[a.id] || 0) || a.label.localeCompare(b.label));
       html += '<p class="discret petit">Les candidats pour lesquels au moins un joueur a donné un nombre.</p><div class="defile"><table class="table-joueurs"><thead><tr><th>Candidat</th>' + (res ? '<th class="num">Résultat</th>' : "") +
         '<th class="num">Moyenne du groupe</th><th class="num">Réponses</th>' + (mien ? '<th class="num">Ton nombre</th>' : "") + "</tr></thead><tbody>" +
-        lignes.map((o) => "<tr><td>" + esc(o.label) + "</td>" + (res ? '<td class="num"><strong>' + (reels[o.id] !== undefined ? nb(reels[o.id]) : "") + "</strong></td>" : "") +
+        lignes.map((o) => "<tr><td>" + esc(o.label) + (retireIgnore(p, o.id) ? ' <small class="discret">' + MENTION_RETIRE + "</small>" : "") + "</td>" + (res ? '<td class="num"><strong>' + (reels[o.id] !== undefined ? nb(reels[o.id]) : "") + "</strong></td>" : "") +
           '<td class="num">' + nb(moy[o.id]) + '</td><td class="num">' + nb(nbs[o.id] || 0) + "</td>" +
           (mien ? '<td class="num">' + (mes[o.id] !== undefined ? nb(mes[o.id]) + (res && Number(mes[o.id]) === Number(reels[o.id]) ? ' <span class="marque-resultat">pile !</span>' : "") : "") + "</td>" : "") + "</tr>").join("") +
         "</tbody></table></div>";
@@ -1813,14 +1830,14 @@
 
       '<section id="r-types"><h2>Les types de paris</h2>' +
       '<h3 id="r-choix">Un seul choix</h3><p>Tu choisis une réponse parmi les bulletins. Si c’est la bonne, tu gagnes 10 ÷ sa probabilité.</p>' +
-      '<p class="discret">Exemple : pour « Le Boulet des signatures », tu choisis un candidat donné à 5 %. S’il a bien le moins de parrainages, tu gagnes 200 points.</p>' +
+      '<p class="discret">Exemple : un candidat est donné à 5 %. S’il est la bonne réponse, tu gagnes 10 ÷ 0,05, soit 200 points.</p>' +
       '<h3 id="r-evenements">Les paris sur les coulisses de la campagne</h3><p>Trois paris à un seul choix portent sur des événements :</p>' +
       "<ul><li><strong>Le prochain qui se désiste</strong> : parmi les candidats en lice à l’ouverture du pari.</li>" +
       "<li><strong>Le prochain qui se présente</strong> : parmi les personnalités pressenties, ou un nom que tu écris toi-même. Un nom écrit qui se présente le premier rapporte plus de points.</li>" +
       "<li><strong>Le prochain entarté</strong> : parmi tous les noms, même retirés ou pressentis.</li></ul>" +
       "<p>Pas de cote pour ces trois paris : aucun sondage ne porte sur ces événements. Chaque bonne réponse rapporte le même nombre de points, affiché sur le pari.</p>" +
       "<p>Les deux premiers se clôturent tout seuls le jour où l’événement arrive : les réponses données ce jour-là ou après ne comptent pas, et chacun retrouve la réponse qu’il avait avant. S’il ne se passe rien avant la date de clôture prévue, la bonne réponse est « Personne avant la clôture ». Pour l’entartage, l’admin clôt le pari à la date de l’entartage.</p>" +
-      '<h3 id="r-nombres">Nombres de parrainages</h3><p>Pour les candidats de ton choix, tu devines leur nombre de parrainages validés par le Conseil constitutionnel. Pour chacun, tu pars de 100 points et tu en perds selon l’écart, en proportion du vrai nombre : tu tombes à 0 quand tu te trompes de la moitié. Tu gagnes la moyenne de tes réponses, plus un gros bonus pour chaque nombre tout pile.</p>' +
+      '<h3 id="r-nombres">Nombres de parrainages</h3><p>Pour les candidats de ton choix, tu devines leur nombre de parrainages validés par le Conseil constitutionnel. Pour chacun, tu pars de 100 points et tu en perds selon l’écart, en proportion du vrai nombre : tu tombes à 0 quand tu te trompes de la moitié. Tu gagnes la moyenne de tes réponses, plus un gros bonus pour chaque nombre tout pile. Seuls sont proposés les candidats qui ont une chance réelle d’avoir leurs 500 signatures : pour un candidat sans soutien, répondre 0 serait trop facile.</p>' +
       '<p class="discret">Exemple : 900 pour un candidat qui en a 800, c’est 25 points de perdus, donc 75. Un nombre exact rapporte en plus le bonus affiché sur le pari, 200 points par défaut.</p>' +
       '<h3 id="r-ralliements">Ralliements</h3><p>Pour les candidats de ton choix : ira-t-il jusqu’au bout, se retirera-t-il sans soutenir personne, ou se retirera-t-il en se ralliant à un autre ? Si tu prévois un ralliement, dis à qui. Chaque bonne issue rapporte les points affichés sur le pari ; un ralliement avec le bon rallié rapporte un bonus en plus. « Ne se retire pas » rapporte peu, car c’est le plus probable.</p>' +
       '<h3 id="r-top">Top d’un sondage</h3><p>Tu places les premiers d’un prochain sondage dans l’ordre. Un nom à la bonne place et un nom présent mais mal placé rapportent les points affichés sur le pari. En bonus, tu peux donner le score de chacun : plus tu es proche, plus tu gagnes.</p>' +
@@ -1858,7 +1875,7 @@
 
       '<section id="r-questions"><h2>Questions fréquentes</h2>' +
       "<h3>Deux joueurs ont le même nombre de points ?</h3><p>Ils partagent le même rang.</p>" +
-      "<h3>Un candidat se retire alors que j’ai parié sur lui ?</h3><p>Ton pari reste valable. S’il n’est pas sur la liste officielle, il ne peut pas finir sur le podium : la réponse rapporte 0 point. Pour le Boulet des signatures, un candidat retiré avant la clôture du pari ne compte pas.</p>" +
+      "<h3>Un candidat se retire alors que j’ai parié sur lui ?</h3><p>Sur les paris des parrainages (les 500 signatures, le nombre de parrainages), un candidat qui se retire avant la fin de la collecte des parrainages ne compte pas, que ce soit avant ou après la clôture du pari : on ne peut plus répondre pour lui, tes réponses sur lui ne rapportent rien et ne pèsent pas dans ta moyenne. Parier avant ou après un retrait ne change donc rien. Un retrait après la fin de la collecte ne change plus le résultat des parrainages. Sur les autres paris, ton pari reste valable : un candidat qui n’est pas sur la liste officielle ne peut pas finir sur le podium, la réponse rapporte 0 point.</p>" +
       "<h3>C’est quoi, ces pubs ?</h3><p>De fausses publicités, sans rien de commercial. Tes préférences publicitaires se règlent dans ton profil.</p>" +
       "<h3>Qui fixe les probabilités ?</h3><p>L’admin du jeu saisit les intentions de vote, importées des sondages publiés et ajustées si besoin. Le jeu en déduit les probabilités de chaque pari du 1er tour en simulant 10 000 fois le scrutin, avec la marge d’erreur habituelle des sondages. Pour l’élu, il part des intentions de vote du 2nd tour. Les probabilités sont visibles par tout le monde sur chaque pari, et ne peuvent plus changer dès qu’un joueur a parié.</p>" +
       "<h3>Je peux changer de pseudo ?</h3><p>Oui, dans ton Profil. Tes paris, tes points et tes duels te suivent.</p>" +
@@ -2074,7 +2091,13 @@
       const champCfg = (k, titre, aide, pas) => '<label class="champ"><span>' + titre + '</span><input type="number" step="' + (pas || 1) + '" min="0" value="' + esc(cfg[k] === undefined ? "" : cfg[k]) + '" data-edcfg="' + k + '">' + (aide ? "<small>" + aide + "</small>" : "") + "</label>";
       if (ed.type === "nombres") {
         html += '<fieldset><legend>Réglages des nombres</legend><div class="grille-2">' +
-          champCfg("bonus_pile", "Bonus d’un nombre tout pile", "Ajouté pour chaque nombre exact, en plus de la moyenne (100 points au plus).") + "</div></fieldset>";
+          champCfg("bonus_pile", "Bonus d’un nombre tout pile", "Ajouté pour chaque nombre exact, en plus de la moyenne (100 points au plus).") +
+          (cfg.lien === "parrainages_nb"
+            ? '<label class="champ"><span>Cote 500 sig. minimale, en %</span><input type="number" step="1" min="0" max="99" placeholder="10" value="' + esc(cfg.cote_min === undefined ? "" : cfg.cote_min) + '" data-edcfg="cote_min">' +
+              "<small>Seuls les candidats dont la cote « 500 sig. » du tableau atteint ce seuil sont dans le pari. 10 % si le champ est vide, 0 pour tous les candidats en lice. " +
+              "Pourquoi : un candidat sans soutien finit à 0 parrainage ou presque. Le garder permettrait de répondre 0 pour lui et de gagner presque à coup sûr, 100 points plus le bonus du tout pile, puisque chaque joueur choisit ses candidats et gagne la moyenne. " +
+              "Tant que personne n’a parié, la liste suit le seuil à chaque enregistrement ; ensuite, un candidat qui passe le seuil est ajouté, aucun n’est retiré.</small></label>"
+            : "") + "</div></fieldset>";
       }
       if (ed.type === "ralliements") {
         html += '<fieldset><legend>Barème des ralliements</legend><div class="grille-2">' +
@@ -2287,12 +2310,11 @@
   }
 
   // Réponses venues du tableau, cotes saisies dans le pari : prochain désistement, prochaine candidature,
-  // entartage, Boulet des signatures.
+  // entartage (liens « manuel »).
   function optionsRelieesManuelles(ed) {
     const lien = ed.config.lien;
     const fige = ed.nbParieurs > 0;
     const explications = {
-      boulet_parrainages: "Les candidats en lice à l’ouverture du pari. Résultat : celui qui a le moins de parrainages parmi ceux qui ne se sont pas retirés avant la clôture, dès que la liste officielle est cochée dans le tableau.",
     };
     let html = "<fieldset><legend>Réponses possibles (" + ed.options.length + ")</legend>" +
       '<p class="discret petit">' + esc(explications[lien] || "") + " La liste se remet à jour à chaque enregistrement. Les cotes se saisissent ici : probabilité de 1 à 99 %, environ 100 % au total." +
@@ -2350,7 +2372,7 @@
   const ICI = "la page Modifier de ce pari (onglet Paris)";
   // Doit rester égal à ETAPE_DES_LIENS dans pb_hooks/jeu_lib.js.
   const ETAPE_DES_LIENS = {
-    parrainages: "liste_officielle", nb_officiels: "liste_officielle", parrainages_nb: "liste_officielle", boulet_parrainages: "liste_officielle",
+    parrainages: "liste_officielle", nb_officiels: "liste_officielle", parrainages_nb: "liste_officielle",
     podium_t1: "resultats_t1", flop_t1: "resultats_t1", boulet_t1: "resultats_t1", en_tete_t1: "resultats_t1", scores_t1: "resultats_t1",
     abstention_t1: "resultats_t1", participation_t1: "resultats_t1", blanc_t1: "resultats_t1", vote_t1: "resultats_t1",
     elu: "resultats_t2", score_vainqueur_t2: "resultats_t2", scores_t2: "resultats_t2", abstention_t2: "resultats_t2", blanc_t2: "resultats_t2", vote_t2: "resultats_t2",
@@ -2366,6 +2388,7 @@
     const candT1 = "Les candidats du tableau au statut « Officiel ». Tant qu’il n’y en a aucun : les « Déclaré ».";
     const finalistes = "Les deux candidats qui ont les meilleurs résultats du 1er tour (" + COL.resT1 + " du tableau).";
     const enLice = "Les candidats du tableau encore en lice à l’ouverture du pari : déclarés ou officiels, et pas retirés.";
+    const enLiceAjouts = "Les candidats du tableau en lice à l’ouverture du pari (déclarés ou officiels, pas retirés), plus ceux qui se déclarent tant que le pari est ouvert. Un candidat retiré ne compte pas.";
     const cotesT1 = "Calculées par le jeu depuis la " + COL.sondT1 + " du tableau.";
     const parmi = " Seuls comptent les candidats qui sont des réponses du pari.";
     const map = {
@@ -2375,8 +2398,7 @@
         resultat: "Oui pour chaque candidat au statut « Officiel », non pour tous les autres. Le tableau n’accepte le statut « Officiel » qu’avec 500 parrainages ou plus dans la " + COL.nbParr + ". Une fois la liste cochée, il ne reste plus de « Déclaré » : chacun est passé en « Officiel », « Non retenu » ou « Retiré »." + QL,
       },
       nb_officiels: { reponses: nombre, cotes: bareme, resultat: "Le nombre de candidats au statut « Officiel » dans le tableau." + QL },
-      parrainages_nb: { reponses: enLice, cotes: bareme, resultat: "Pour chaque candidat, la " + COL.nbParr + " du tableau ; vide = 0." + QL },
-      boulet_parrainages: { reponses: enLice, cotes: "Saisies à la main dans " + ICI + ".", resultat: "Le candidat qui a le moins de parrainages (" + COL.nbParr + ", vide = 0), sans compter ceux retirés avant la clôture du pari (" + COL.retire + "). Ex æquo possibles." + QL },
+      parrainages_nb: { reponses: enLiceAjouts + " Seulement ceux dont la " + COL.coteParr + " atteint le seuil réglé dans " + ICI + ", 10 % par défaut.", cotes: bareme, resultat: "Pour chaque candidat, la " + COL.nbParr + " du tableau ; vide = 0." + QL },
       en_tete_t1: { reponses: candT1, cotes: cotesT1, resultat: "Le candidat qui a le plus haut chiffre dans la " + COL.resT1 + "." + parmi + Q1 },
       podium_t1: { reponses: candT1, cotes: cotesT1, resultat: "Les trois plus hauts chiffres de la " + COL.resT1 + ", dans l’ordre." + parmi + Q1 },
       flop_t1: { reponses: candT1, cotes: cotesT1, resultat: "Les trois plus bas chiffres de la " + COL.resT1 + ", du plus bas au moins bas." + parmi + Q1 },
@@ -2700,7 +2722,7 @@
     const somme = (k) => Math.round(t.candidats.reduce((s, c) => s + (c[k] === null ? 0 : c[k]), 0) * 10) / 10;
 
     let html = '<div class="ou-admin"><h3>Ce qui s’administre ici</h3><p class="petit">Ce tableau est la source unique des candidats et des résultats des parrainages et des deux tours : statuts, dates, parrainages, sondages, résultats, vote blanc, abstention et les trois cases d’avancement. Les paris reliés y prennent leurs réponses, leurs cotes calculées et leur résultat ; leur page Résultat ne fait que l’afficher. ' +
-      "Ailleurs : les dates, le coefficient et les barèmes d’un pari, ainsi que les cotes saisies à la main (Boulet des signatures) et les points fixes, dans l’onglet Paris ; les résultats des paris non reliés (top d’un sondage, paris ponctuels) et de l’entartage, dans leur page Résultat. Les cotes d’un pari sont figées dès qu’un premier joueur a parié dessus.</p></div>";
+      "Ailleurs : les dates, le coefficient et les barèmes d’un pari, ainsi que les points fixes, dans l’onglet Paris ; les résultats des paris non reliés (top d’un sondage, paris ponctuels) et de l’entartage, dans leur page Résultat. Les cotes d’un pari sont figées dès qu’un premier joueur a parié dessus.</p></div>";
 
     // Étapes : chaque case liste les données qu'elle utilise et les paris qu'elle résout.
     const parisDe = (k) => t.paris.filter((p) => (t.liens[p.lien] || {}).etape === k);
@@ -3063,7 +3085,7 @@
   }
 
   function conditionResultat(lien) {
-    if (lien === "parrainages" || lien === "nb_officiels" || lien === "parrainages_nb" || lien === "boulet_parrainages") return "coche « La liste officielle est publiée » et saisis les parrainages dans le tableau";
+    if (lien === "parrainages" || lien === "nb_officiels" || lien === "parrainages_nb") return "coche « La liste officielle est publiée » et saisis les parrainages dans le tableau";
     if (lien === "desistement") return "saisis la date de retrait du candidat dans le tableau, ou attends la clôture pour « Personne avant la clôture »";
     if (lien === "candidature") return "donne une date de déclaration au candidat dans le tableau (pressenti ou nouveau candidat), ou attends la clôture pour « Personne avant la clôture »";
     if (lien === "ralliements") return "le résultat se calcule à la clôture, d’après les dates de retrait et les ralliements du tableau";

@@ -155,7 +155,7 @@ routerAdd("POST", "/api/jeu/parier", (e) => {
   const etat = lib.etatPari(p, Date.now());
   if (etat === "a_venir") throw new BadRequestError("Ce pari n’est pas encore ouvert.");
   if (etat !== "ouvert") throw new BadRequestError("Ce pari est clos : il n’est plus possible de parier.");
-  const reponse = lib.normaliserReponse(p, b.reponse);
+  const reponse = lib.sansReponsesRetires($app, p, lib.normaliserReponse(p, b.reponse));
 
   let prono = lib.trouver("pronos", "joueur = {:j} && pari = {:p}", { j: e.auth.id, p: p.id });
   if (prono) {

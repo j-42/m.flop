@@ -42,7 +42,7 @@ Exemple, pour « Les 500 signatures » : le résultat est oui pour chaque candid
 | Cotes calculées (podium, flop, premier, dernier, élu) | Calculées depuis les sondages du tableau, jamais saisies |
 | Dates des étapes et dates clés du calendrier | Onglet Calendrier |
 | Titre, dates, coefficient, barème, statut d'un pari | Onglet Paris, page Modifier du pari |
-| Cotes saisies à la main (Boulet des signatures) et points fixes | Onglet Paris, page Modifier du pari |
+| Points fixes, seuil de cote du « Nombre de parrainages » | Onglet Paris, page Modifier du pari |
 | Résultat d'un pari non relié (top d'un sondage, pari ponctuel) et de l'entartage | Onglet Paris, page Résultat du pari |
 
 La page Résultat d'un pari relié au tableau n'a pas de formulaire : elle affiche le résultat que donne le tableau, ou la condition qui manque.
@@ -161,7 +161,7 @@ Au-dessus du tableau, trois cases déclenchent la résolution des paris reliés.
 
 | Case | Paris résolus |
 |---|---|
-| La liste officielle est publiée | Nombre de parrainages, Boulet des signatures, nombre de candidats officiels, ancien pari oui ou non des 500 signatures |
+| La liste officielle est publiée | Nombre de parrainages, nombre de candidats officiels, ancien pari oui ou non des 500 signatures |
 | Les résultats du 1er tour sont définitifs | Podium, flop 3, premier du 1er tour, scores, abstention, participation, vote blanc, Mon vote au 1er tour |
 | Les résultats du 2nd tour sont définitifs | Élu, score de l'élu, scores, abstention, vote blanc, Mon vote au 2nd tour |
 
@@ -179,7 +179,8 @@ Un pari n'est résolu qu'après sa clôture. Si tu corriges une donnée du table
 | Un nouveau nom, quel qu'il soit | Il entre dans « Le prochain entarté » et « Mon vote » s'ils sont ouverts |
 | Une date de retrait et un ralliement | Servent au résultat du pari des ralliements, calculé à sa clôture |
 | Des parrainages et la case « liste officielle » | Résolvent les paris des parrainages |
-| Un retrait pour un candidat d'un pari déjà clos | Aucun effet sur la clôture. Le résultat est recalculé s'il en dépend : Boulet des signatures, ralliements |
+| Un retrait pour un candidat d'un pari déjà clos | Aucun effet sur la clôture. Le résultat est recalculé s'il en dépend : paris des parrainages, ralliements |
+| Le statut « Retiré » pour un candidat des paris des parrainages | Il ne compte plus dans ces paris, s'il s'est retiré au plus tard à la fin des parrainages : voir [Les paris des parrainages : seuil, nouveaux déclarés, retraits](#les-paris-des-parrainages--seuil-nouveaux-déclarés-retraits) |
 
 Un retrait ou une déclaration datés d'avant l'ouverture d'un pari ne le clôturent pas.
 
@@ -234,8 +235,7 @@ Une correction se fait de la même façon : saisis le bon résultat, tout est re
 
 | Pari | Type | Réponses | Cotes | Clôture | Résultat |
 |---|---|---|---|---|---|
-| Combien de parrainages pour chaque candidat ? | Nombres | Candidats en lice à l'ouverture | Aucune, barème fixe | Date prévue, à fixer avant les premières publications du Conseil constitutionnel | Parrainages du tableau, case liste officielle cochée. Un candidat sans nombre compte 0 |
-| Le Boulet des signatures | Un seul choix | Candidats en lice à l'ouverture | Saisies dans le pari | Date prévue | Le moins de parrainages parmi les non-retirés à la clôture |
+| Combien de parrainages pour chaque candidat ? | Nombres | Candidats en lice à l'ouverture, plus ceux qui se déclarent tant que le pari est ouvert, dont la cote « 500 sig. » atteint le seuil du pari (10 % par défaut) | Aucune, barème fixe | Date prévue, à fixer avant les premières publications du Conseil constitutionnel | Parrainages du tableau, case liste officielle cochée. Un candidat sans nombre compte 0. Un candidat retiré ne compte pas |
 | Combien de candidats sur la liste officielle ? | Estimation | Un nombre | Aucune | Date prévue | Nombre de candidats « Officiel », case liste officielle cochée |
 | Le prochain qui se désiste | Un seul choix | Candidats en lice à l'ouverture, et « Personne avant la clôture » | Aucune : points fixes | Le jour du premier retrait, ou la date prévue | Le premier retiré, ou « Personne » |
 | Le prochain qui se présente | Un seul choix | Pressentis, « Personne avant la clôture », ou un nom écrit par le joueur | Aucune : points fixes ; un nom écrit rapporte les points d'un nom ajouté (le double par défaut) | Le jour de la première déclaration, ou la date prévue | Le premier candidat du tableau déclaré, pressenti ou non, ou « Personne » |
@@ -249,6 +249,21 @@ Une correction se fait de la même façon : saisis le bon résultat, tout est re
 
 Les candidats du 1er tour sont ceux de la liste officielle dès qu'il y en a, sinon les déclarés.
 
+### Les paris des parrainages : seuil, nouveaux déclarés, retraits
+
+**Seuil de cote du « Nombre de parrainages ».** Seuls les candidats dont la cote « 500 sig. » du tableau atteint le seuil du pari y sont proposés : 10 % par défaut, réglable sur la page Modifier du pari (« Cote 500 sig. minimale »), 0 pour tous les candidats en lice. Pourquoi : un candidat sans soutien finit à 0 parrainage ou presque. Comme chaque joueur choisit ses candidats et gagne la moyenne, répondre 0 pour lui rapporterait presque à coup sûr 100 points, plus le bonus du tout pile. Tant que personne n'a parié, la liste suit le seuil à chaque enregistrement ; ensuite, un candidat qui passe le seuil est ajouté, aucun n'est retiré.
+
+**Nouveaux déclarés.** Un candidat qui se déclare pendant qu'un pari des parrainages est ouvert y entre : saisis sa date de déclaration dans le tableau, et sa cote « 500 sig. ». Pour les 500 signatures, il entre dès que sa cote est remplie ; pour le nombre de parrainages, dès qu'elle atteint le seuil du pari. Après la clôture, plus personne n'entre dans ces paris.
+
+**Retraits.** Les 500 signatures et le nombre de parrainages : un candidat qui se retire au plus tard à la fin des parrainages (date de l'onglet Calendrier) ne compte pas, avant ou après la clôture du pari. Sans cette règle, parier après un retrait rapporterait des points sans risque (0 parrainage, « non » aux 500 signatures), et celui qui a parié avant serait pénalisé.
+
+- Dès qu'il est « Retiré », on ne peut plus répondre pour lui : ses champs sont grisés, avec la mention « Retiré, ne compte pas ». Une réponse envoyée sur lui est enlevée ; si elle était la seule, le pari est refusé.
+- Les 500 signatures : les oui ou non donnés pour lui ne rapportent rien.
+- Le nombre de parrainages : les nombres donnés pour lui ne comptent ni dans la moyenne, ni pour le bonus du tout pile. Un joueur qui n'a répondu que pour des retirés a 0 point.
+
+Un retrait après la fin des parrainages ne change plus ces paris : le résultat des parrainages est connu. Un candidat retiré après cette date avec 500 parrainages ou plus compte comme officiel, pour les 500 signatures comme pour « Combien de candidats sur la liste officielle ? ». Un « Retiré » sans date de retrait compte comme retiré depuis toujours.
+
+Si le statut change après la résolution (retrait saisi en retard, ou statut corrigé), le résultat et les points sont recalculés.
 
 ### Les noms écrits par les joueurs (« Le prochain qui se présente »)
 

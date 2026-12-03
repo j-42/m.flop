@@ -236,8 +236,35 @@ def main():
     parier(jb, p_500, {"reponses": {cid["Gaël Vert"]: "oui"}}, "Bob : oui Gaël")
     parier(ja, p_nb, {"valeur": 6}, "Alice : 6 officiels")
     parier(jb, p_nb, {"valeur": 9}, "Bob : 9 officiels")
+    p_nbp = creer_pari(ta, "Le nombre de parrainages", "nombres", "parrainages", {"lien": "parrainages_nb"})
+    parier(ja, p_nbp, {"valeurs": {cid["Ana Durand"]: 720, cid["Gaël Vert"]: 300}}, "Alice : Ana 720, Gaël 300")
+    parier(jb, p_nbp, {"valeurs": {cid["Gaël Vert"]: 310}}, "Bob : Gaël 310 seulement")
+    # Inès se déclare pendant que les paris sont ouverts : elle y entre.
+    t = tableau(ta)
+    t["candidats"].append({"id": "", "nom": "Inès Nouvelle", "statut": "declare", "bord": "autre", "date_declaration": AUJOURDHUI, "cote_parrainages": 30})
+    t["candidats"].append({"id": "", "nom": "Kévin Faible", "statut": "declare", "bord": "autre", "date_declaration": AUJOURDHUI, "cote_parrainages": 5})
+    t = enregistrer_tableau(ta, t["candidats"], t["scrutin"], "Inès et Kévin se déclarent", confirmer=True)
+    cid = {c["nom"]: c["id"] for c in t["candidats"]}
+    ids_nbp = [o["id"] for o in pari_de(ja, p_nbp)["options"]]
+    verifier("nouvelle déclarée ajoutée au nombre de parrainages", cid["Inès Nouvelle"] in ids_nbp, "")
+    verifier("nombre de parrainages : cote sous le seuil de 10 % écartée", cid["Kévin Faible"] not in ids_nbp, "")
+    verifier("nouvelle déclarée ajoutée aux 500 signatures", cid["Inès Nouvelle"] in [o["id"] for o in pari_de(ja, p_500)["options"]], "")
+    # Gaël se retire pendant que les paris sont ouverts : il ne compte plus, quelle que soit la date du retrait.
+    t = tableau(ta)
+    for c in t["candidats"]:
+        if c["nom"] == "Gaël Vert":
+            c["statut"] = "retire"
+            # Daté d'avant la fin des parrainages fictive utilisée plus bas.
+            c["date_retrait"] = (MAINTENANT - timedelta(days=12)).strftime("%Y-%m-%d")
+    enregistrer_tableau(ta, t["candidats"], t["scrutin"], "Gaël se retire", confirmer=True)
+    code, r = appel("POST", "/api/jeu/parier", {"pari": p_500, "reponse": {"reponses": {cid["Gaël Vert"]: "non"}}}, jc)
+    verifier("retiré : plus de réponse possible sur lui", code == 400 and "retiré" in r.get("message", ""), r)
+    code, r = appel("POST", "/api/jeu/parier", {"pari": p_500, "reponse": {"reponses": {cid["Gaël Vert"]: "non", cid["Bruno Martin"]: "oui"}}}, jc)
+    gardees = (pari_de(jc, p_500).get("monProno") or {}).get("reponse", {}).get("reponses", {})
+    verifier("retiré : sa réponse est enlevée, les autres gardées", code == 200 and list(gardees) == [cid["Bruno Martin"]], gardees)
     clore(ta, p_500, "clôture des 500 signatures")
     clore(ta, p_nb, "clôture du nombre d'officiels")
+    clore(ta, p_nbp, "clôture du nombre de parrainages")
     t = tableau(ta)
     s = t["scrutin"]
     s["liste_officielle"] = True
@@ -247,12 +274,41 @@ def main():
     for c in t["candidats"]:
         if c["nom"] in parr:
             c["parrainages"] = parr[c["nom"]]
-            c["statut"] = "officiel" if parr[c["nom"]] >= 500 else "non_retenu"
+            if c["statut"] != "retire":
+                c["statut"] = "officiel" if parr[c["nom"]] >= 500 else "non_retenu"
         elif c["statut"] in ("declare", "pressenti"):
             c["statut"] = "non_retenu"
     enregistrer_tableau(ta, t["candidats"], s, "liste officielle publiée (6 officiels)")
     vue_a = pari_de(ja, p_500)
     verifier("500 signatures résolu, points d'Alice > 0", vue_a["etat"] == "resolu" and vue_a["monProno"]["points"] > 0, vue_a["monProno"])
+    verifier("500 signatures : le retiré ne compte pas (Alice : oui Ana seul, 11 points)", vue_a["monProno"]["points"] == 11 and cid["Gaël Vert"] in vue_a["resultat"].get("retires", []), (vue_a["monProno"], vue_a.get("resultat")))
+    vue_a = pari_de(ja, p_nbp)
+    verifier("nombre de parrainages : Ana pile, Gaël ignoré = 100 + 200", vue_a["etat"] == "resolu" and vue_a["monProno"]["points"] == 300, vue_a["monProno"])
+    vue_b = pari_de(jb, p_nbp)
+    verifier("nombre de parrainages : seulement un retiré = 0 point", vue_b["monProno"]["points"] == 0, vue_b["monProno"])
+    # Retrait après la fin des parrainages : le résultat des parrainages ne bouge plus.
+    cal = etat(ta)["calendrier"]["dates"]
+    tot = dict(cal, cloture_parrainages=iso(MAINTENANT - timedelta(days=20)), decret=iso(MAINTENANT - timedelta(days=15)), fin_parrainages=iso(MAINTENANT - timedelta(days=10)))
+    code, r = appel("POST", "/api/jeu/admin/calendrier", {"dates": tot, "estimees": {}}, ta)
+    verifier("calendrier : fin des parrainages passée", code == 200, r)
+    t = tableau(ta)
+    for c in t["candidats"]:
+        if c["nom"] == "Farid Noir":
+            c["statut"] = "retire"
+            c["date_retrait"] = AUJOURDHUI
+    enregistrer_tableau(ta, t["candidats"], t["scrutin"], "Farid, officiel, se retire après la fin des parrainages", confirmer=True)
+    vue_a = pari_de(ja, p_500)
+    verifier("retrait après la fin des parrainages : toujours officiel aux 500 signatures", cid["Farid Noir"] in vue_a["resultat"]["oui"] and vue_a["monProno"]["points"] == 11, vue_a.get("resultat"))
+    verifier("retrait après la fin des parrainages : toujours 6 officiels", pari_de(ja, p_nb)["monProno"]["points"] == 100, "")
+    t = tableau(ta)
+    for c in t["candidats"]:
+        if c["nom"] == "Farid Noir":
+            c["statut"] = "officiel"
+            c["date_retrait"] = None
+    enregistrer_tableau(ta, t["candidats"], t["scrutin"], "Farid redevient officiel", confirmer=True)
+    code, r = appel("POST", "/api/jeu/admin/calendrier", {"defaut": True}, ta)
+    verifier("calendrier : retour aux dates par défaut", code == 200, r)
+
     vue_a = pari_de(ja, p_nb)
     verifier("nombre d'officiels : 6 juste = 100 points", vue_a["monProno"]["points"] == 100, vue_a["monProno"])
     vue_b = pari_de(jb, p_nb)
