@@ -1474,3 +1474,23 @@ th[aria-sort="ascending"] .tri, th[aria-sort="descending"] .tri { color: var(--e
 /* Téléphone : le nom de l'annonceur, sur une ligne, ne doit pas élargir la liste des paris. */
 .liste-paris > li, .pub, .pub-page { min-width: 0; }
 .pub-annonceur { flex: 1 1 auto; min-width: 0; }
+
+/* Boîtes de confirmation : remplacent les fenêtres natives du navigateur */
+.dialogue { width: min(34rem, 100%); padding: 1.5rem; }
+.dialogue h2 { margin: 0 0 .75rem; font-size: 1.375rem; line-height: 1.2; }
+.dialogue p { margin: 0 0 .625rem; }
+.dialogue ul { margin: 0 0 .75rem; padding-left: 1.25rem; }
+.dialogue li { margin: .25rem 0; }
+.dialogue .champ { margin-top: 1rem; }
+.dialogue-boutons.en-ligne { flex-direction: row; justify-content: flex-end; flex-wrap: wrap; }
+.dialogue-boutons.en-ligne .bouton { min-width: 8rem; }
+.dialogue-alerte {
+  display: inline-block; margin: 0 0 .75rem; padding: .125rem .625rem; border-radius: 999px;
+  background: var(--or-fond); color: var(--encre); font-size: .75rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+}
+.dialogue-attention { border-top: 6px solid var(--soleil); }
+.dialogue-danger { border-top: 6px solid var(--tampon); }
+@media (max-width: 520px) {
+  .dialogue-boutons.en-ligne { flex-direction: column-reverse; }
+  .dialogue-boutons.en-ligne .bouton { width: 100%; }
+}

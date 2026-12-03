@@ -203,9 +203,9 @@
     return new Promise((resolve) => {
       const fond = document.createElement("div");
       fond.className = "dialogue-fond";
-      fond.innerHTML = '<div class="dialogue carte" role="dialog" aria-modal="true" aria-labelledby="dialogue-titre"><h2 id="dialogue-titre">' + esc(opts.titre) + "</h2>" +
-        (opts.html || "") + '<div class="dialogue-boutons">' +
-        opts.boutons.map((b) => '<button type="button" class="' + (b.classe || "bouton") + '" data-valeur="' + esc(b.valeur) + '">' + esc(b.libelle) + "</button>").join("") + "</div></div>";
+      fond.innerHTML = '<div class="dialogue carte' + (opts.classe ? " " + opts.classe : "") + '" role="dialog" aria-modal="true" aria-labelledby="dialogue-titre"><h2 id="dialogue-titre">' + esc(opts.titre) + "</h2>" +
+        (opts.html || "") + '<div class="dialogue-boutons' + (opts.enLigne ? " en-ligne" : "") + '">' +
+        opts.boutons.map((b) => '<button type="button" class="' + (b.classe || "bouton") + '" data-valeur="' + esc(b.valeur) + '"' + (b.defaut ? " data-defaut" : "") + ">" + esc(b.libelle) + "</button>").join("") + "</div></div>";
       const fermer = (valeur) => {
         const lu = opts.lire && valeur !== null ? opts.lire(fond) : undefined;
         document.removeEventListener("keydown", echap);
@@ -220,9 +220,82 @@
       });
       document.addEventListener("keydown", echap);
       document.body.appendChild(fond);
-      const premier = fond.querySelector("select, input, [data-valeur]");
+      const premier = fond.querySelector("select, input, textarea, [data-defaut]") || fond.querySelector("[data-valeur]");
       if (premier) premier.focus();
+      const aCopier = fond.querySelector("[data-a-copier]");
+      if (aCopier) aCopier.select();
+      // Entrée dans un champ texte : valide avec le bouton principal.
+      fond.querySelectorAll("input").forEach((i) => i.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") { ev.preventDefault(); const b = fond.querySelector("[data-defaut]"); if (b) b.click(); }
+      }));
     });
+  }
+
+  // Mise en forme d'un message de confirmation : paragraphes séparés par une ligne vide,
+  // lignes commençant par « - » en liste à puces.
+  function texteEnHtml(texte) {
+    return String(texte).split(/\n{2,}/).map((para) => {
+      const lignes = para.split("\n");
+      let html = "";
+      let liste = [];
+      const vider = () => { if (liste.length) { html += "<ul>" + liste.map((l) => "<li>" + esc(l) + "</li>").join("") + "</ul>"; liste = []; } };
+      lignes.forEach((l) => {
+        const m = l.match(/^\s*-\s+(.*)$/);
+        if (m) { liste.push(m[1]); return; }
+        vider();
+        if (l.trim()) html += "<p>" + esc(l.trim()) + "</p>";
+      });
+      vider();
+      return html;
+    }).join("");
+  }
+
+  // Remplace la boîte native await confirmer() : titre, texte mis en forme, boutons Annuler et Valider.
+  // Le premier paragraphe court sert de titre ; une dernière question courte (« Valider ? ») devient le libellé du bouton.
+  // Renvoie true si l'admin valide.
+  async function confirmer(message, opts) {
+    opts = opts || {};
+    const paras = String(message).split(/\n{2,}/);
+    let titre = opts.titre;
+    if (!titre && paras.length > 1 && paras[0].length <= 140 && paras[0].indexOf("\n") < 0) titre = paras.shift();
+    if (!titre) { titre = paras.length === 1 && paras[0].length <= 140 ? paras.shift() : "Confirmer"; }
+    // Bouton principal : le verbe du titre (« Clore », « Supprimer »…) plutôt qu'un « Valider » générique.
+    const VERBES = ["Clore", "Rouvrir", "Supprimer", "Effacer", "Retirer", "Remplacer", "Vider", "Marquer"];
+    const verbe = VERBES.find((v) => titre.indexOf(v + " ") === 0);
+    let ok = opts.ok || (verbe ? verbe : "");
+    titre = titre.replace(/\s*:\s*$/, "");
+    const derniere = paras.length ? paras[paras.length - 1].trim() : "";
+    if (/^[^\n]{2,40}\?$/.test(derniere)) { paras.pop(); if (!ok) ok = derniere.replace(/\s*\?$/, ""); }
+    const attention = /^Attention\b/i.test(titre);
+    const danger = opts.danger !== undefined ? opts.danger : /\b(Supprimer|Effacer|Retirer|supprimés?|effacés?)\b/.test(titre);
+    const r = await boiteDialogue({
+      titre: titre.replace(/^Attention\s*[,:]\s*/i, "").replace(/^./, (c) => c.toUpperCase()),
+      classe: attention ? "dialogue-attention" : danger ? "dialogue-danger" : "",
+      html: (attention ? '<p class="dialogue-alerte">Attention</p>' : "") + texteEnHtml(paras.join("\n\n")),
+      enLigne: true,
+      boutons: [
+        { valeur: "non", libelle: opts.annuler || "Annuler", classe: "bouton bouton-clair" },
+        { valeur: "oui", libelle: ok || "Valider", classe: "bouton" + (danger ? " bouton-rouge" : ""), defaut: true },
+      ],
+    });
+    return r === "oui";
+  }
+
+  // Remplace prompt() : un champ texte. Renvoie le texte saisi, ou null si l'admin annule.
+  async function saisirTexte(message, opts) {
+    opts = opts || {};
+    const r = await boiteDialogue({
+      titre: opts.titre || "Confirmer",
+      classe: opts.danger ? "dialogue-danger" : "",
+      html: texteEnHtml(message) + '<label class="champ"><span>' + esc(opts.libelle || "Ta réponse") + '</span><input type="text" autocomplete="off" data-saisie></label>',
+      enLigne: true,
+      boutons: [
+        { valeur: "non", libelle: "Annuler", classe: "bouton bouton-clair" },
+        { valeur: "oui", libelle: opts.ok || "Valider", classe: "bouton" + (opts.danger ? " bouton-rouge" : ""), defaut: true },
+      ],
+      lire: (racine) => racine.querySelector("[data-saisie]").value,
+    });
+    return r.valeur === "oui" ? r.lu : null;
   }
   function coupDeTampon() {
     const t = document.getElementById("tampon");
@@ -2343,7 +2416,7 @@
     return c;
   }
   // Messages de confirmation des cases d'avancement, à l'enregistrement du tableau.
-  function confirmerCases(nouveau) {
+  async function confirmerCases(nouveau) {
     const avant = (S.tableau && S.tableau.scrutin) || {};
     const t = S.tableau || { paris: [], liens: {} };
     const paris = (k) => t.paris.filter((p) => (t.liens[p.lien] || {}).etape === k && p.statut !== "brouillon");
@@ -2370,12 +2443,12 @@
     for (const k of ["liste_officielle", "resultats_t1", "resultats_t2"]) {
       const x = textes[k];
       if (nouveau[k] && !avant[k]) {
-        const ok = confirm("Attention : tu coches « " + x.nom + " ».\n\nTous les paris liés à cette étape vont être résolus avec les données du tableau, et les points de chacun calculés :\n" +
+        const ok = await confirmer("Attention : tu coches « " + x.nom + " ».\n\nTous les paris liés à cette étape vont être résolus avec les données du tableau, et les points de chacun calculés :\n" +
           listeParis(k) + "\n\nAvant de valider, assure-toi que :\n" + x.verifs.map((v) => "  - " + v).join("\n") + "\n\nValider ?");
         if (!ok) return false;
       }
       if (!nouveau[k] && avant[k]) {
-        const ok = confirm("Attention : tu décoches « " + x.nom + " ».\n\nLes paris résolus par cette case repasseront en attente de résultat, et les points qu’ils avaient rapportés seront retirés :\n" +
+        const ok = await confirmer("Attention : tu décoches « " + x.nom + " ».\n\nLes paris résolus par cette case repasseront en attente de résultat, et les points qu’ils avaient rapportés seront retirés :\n" +
           listeParis(k) + "\n\nValider ?");
         if (!ok) return false;
       }
@@ -3185,7 +3258,7 @@
     },
     retirer: async (el) => {
       const p = pariCourant(el);
-      if (!confirm("Retirer ton pari « " + p.titre + " » ?")) return;
+      if (!await confirmer("Retirer ton pari « " + p.titre + " » ?")) return;
       await api("/api/jeu/retirer", { method: "POST", body: { pari: p.id } });
       delete S.saisie[p.id];
       await chargerEtat(true);
@@ -3236,8 +3309,8 @@
       S.edition.options.splice(Number(el.dataset.i), 1);
       vueEditionPari(S.edition.cle);
     },
-    "vider-options": () => {
-      if (!confirm("Retirer toutes les réponses possibles ?")) return;
+    "vider-options": async () => {
+      if (!await confirmer("Retirer toutes les réponses possibles ?")) return;
       S.edition.options = [];
       vueEditionPari(S.edition.cle);
     },
@@ -3250,7 +3323,7 @@
         let res = await api("/api/jeu/admin/pari", { method: "POST", body: ed });
         // Correction de ce qui compte pour les points alors que des joueurs ont parié : confirmation, puis recalcul.
         if (res.aConfirmer) {
-          const ok = confirm(pluriel(res.nbParieurs, "joueur a", "joueurs ont") + " déjà parié sur les gains affichés. Tu modifies :\n\n- " + res.aConfirmer.join("\n- ") +
+          const ok = await confirmer(pluriel(res.nbParieurs, "joueur a", "joueurs ont") + " déjà parié sur les gains affichés. Tu modifies :\n\n- " + res.aConfirmer.join("\n- ") +
             "\n\n" + (res.resolu ? "Le pari a son résultat : les points de tous les joueurs seront recalculés." : "Les gains changent pour tous les joueurs, y compris ceux qui ont déjà parié.") +
             "\n\nEnregistrer quand même ?");
           if (!ok) { el.disabled = false; notifier("Rien n’a été enregistré."); return; }
@@ -3268,7 +3341,7 @@
     },
     "supprimer-pari": async () => {
       const n = S.edition.nbParieurs || 0;
-      if (!confirm(n ? "Supprimer définitivement ce pari ? " + pluriel(n, "joueur a parié", "joueurs ont parié") + " dessus : leurs paris, leurs duels et leurs points sur ce pari seront effacés aussi." : "Supprimer définitivement ce pari ?")) return;
+      if (!await confirmer(n ? "Supprimer définitivement ce pari ? " + pluriel(n, "joueur a parié", "joueurs ont parié") + " dessus : leurs paris, leurs duels et leurs points sur ce pari seront effacés aussi." : "Supprimer définitivement ce pari ?")) return;
       await api("/api/jeu/admin/supprimer-pari", { method: "POST", body: { pari: S.edition.id, forcer: n > 0 } });
       S.edition = null;
       await chargerEtat(true);
@@ -3277,7 +3350,7 @@
     },
     "effacer-pronos": async (el) => {
       const n = S.edition.nbParieurs || 0;
-      if (!confirm("Effacer les paris de " + pluriel(n, "joueur", "joueurs") + " sur ce pari ? Leurs duels et leurs points sur ce pari sont effacés, le résultat aussi, et le pari repasse en brouillon. C’est définitif.")) return;
+      if (!await confirmer("Effacer les paris de " + pluriel(n, "joueur", "joueurs") + " sur ce pari ? Leurs duels et leurs points sur ce pari sont effacés, le résultat aussi, et le pari repasse en brouillon. C’est définitif.")) return;
       el.disabled = true;
       try {
         const res = await api("/api/jeu/admin/effacer-pronos", { method: "POST", body: { pari: S.edition.id } });
@@ -3293,7 +3366,8 @@
       }
     },
     "remise-a-zero": async (el) => {
-      const mot = prompt("Remise à zéro des tests : tous les paris des joueurs, tous les duels, tous les points et tous les résultats sont effacés, et les trois cases d’avancement du tableau sont décochées. Les paris, les candidats et leurs chiffres, les joueurs et les guildes sont gardés. C’est définitif.\n\nPour confirmer, tape EFFACER.");
+      const mot = await saisirTexte("Sont effacés :\n- tous les paris des joueurs\n- tous les duels\n- tous les points et tous les résultats\n\nLes trois cases d’avancement du tableau sont décochées. Les paris, les candidats et leurs chiffres, les joueurs et les guildes sont gardés. C’est définitif.",
+        { titre: "Tout remettre à zéro ?", libelle: "Pour confirmer, tape EFFACER", ok: "Tout remettre à zéro", danger: true });
       if (mot === null) return;
       if (mot.trim().toUpperCase() !== "EFFACER") { notifier("Remise à zéro annulée : il fallait taper EFFACER.", true); return; }
       el.disabled = true;
@@ -3312,7 +3386,7 @@
       }
     },
     "vider-ignores": async (el) => {
-      if (!confirm("Vider la liste ? L’import des candidats pourra de nouveau ajouter ces candidats.")) return;
+      if (!await confirmer("Vider la liste ? L’import des candidats pourra de nouveau ajouter ces candidats.")) return;
       el.disabled = true;
       try {
         const res = await api("/api/jeu/admin/import-ignores-vider", { method: "POST" });
@@ -3325,11 +3399,11 @@
         throw err;
       }
     },
-    "supprimer-affiches": () => {
+    "supprimer-affiches": async () => {
       const lignes = Array.from(app.querySelectorAll("[data-ligne-cand]")).filter((tr) => !tr.classList.contains("cache") && !tr.classList.contains("a-supprimer"));
       if (!lignes.length) { notifier("Aucun candidat affiché à supprimer.", true); return; }
       const noms = lignes.map((tr) => tr.dataset.nomCand || "(sans nom)");
-      if (!confirm("Marquer " + pluriel(lignes.length, "candidat", "candidats") + " pour suppression ?\n\n" + noms.slice(0, 30).join(", ") + (noms.length > 30 ? "…" : "") + "\n\nRien n’est supprimé avant « Enregistrer le tableau ». « Annuler » sur une ligne la garde.")) return;
+      if (!await confirmer("Marquer " + pluriel(lignes.length, "candidat", "candidats") + " pour suppression ?\n\n" + noms.slice(0, 30).join(", ") + (noms.length > 30 ? "…" : "") + "\n\nRien n’est supprimé avant « Enregistrer le tableau ». « Annuler » sur une ligne la garde.")) return;
       lignes.forEach((tr) => {
         if (!tr.dataset.ligneCand) { tr.remove(); return; }
         tr.classList.add("a-supprimer");
@@ -3385,7 +3459,7 @@
       vueAdmin("medias");
     },
     "media-supprimer": async (el) => {
-      if (!confirm("Supprimer ce fichier ?")) return;
+      if (!await confirmer("Supprimer ce fichier ?")) return;
       const carte = el.closest("[data-media]");
       await api("/api/jeu/admin/media-supprimer", { method: "POST", body: { cle: carte.dataset.media, fichier: el.dataset.fichier } });
       notifier("Fichier supprimé.");
@@ -3451,7 +3525,7 @@
     "regles-duels": async (el) => {
       const val = (k) => app.querySelector('[data-regle-duel="' + k + '"]').value;
       const gain = val("gain"), perte = val("perte");
-      if (!confirm("Duels : le gagnant gagne " + gain + " points, le perdant " + (Number(perte) ? "perd " + perte + " points" : "ne perd rien") + ".\n\nÇa s’applique à tous les duels, y compris ceux déjà joués : le classement change tout de suite. Enregistrer ?")) return;
+      if (!await confirmer("Duels : le gagnant gagne " + gain + " points, le perdant " + (Number(perte) ? "perd " + perte + " points" : "ne perd rien") + ".\n\nÇa s’applique à tous les duels, y compris ceux déjà joués : le classement change tout de suite. Enregistrer ?")) return;
       el.disabled = true;
       try {
         await api("/api/jeu/admin/regles-duels", { method: "POST", body: { gain: gain, perte: perte } });
@@ -3522,7 +3596,7 @@
       notifier("Réglages de la pub enregistrés.");
     },
     "guilde-pub-supprimer": async (el) => {
-      if (!confirm("Supprimer cette pub ?")) return;
+      if (!await confirmer("Supprimer cette pub ?")) return;
       const carte = el.closest("[data-guilde]");
       await api("/api/jeu/admin/guilde-pub-supprimer", { method: "POST", body: { id: carte.dataset.guilde, fichier: el.dataset.fichier } });
       invalider();
@@ -3532,7 +3606,7 @@
     },
     "clore-pari": async (el) => {
       const p = pariCourant(el);
-      if (!confirm("Clore maintenant le pari « " + p.titre + " » ?\n\nPlus personne ne pourra parier, et les paris de tout le monde seront dévoilés.")) return;
+      if (!await confirmer("Clore maintenant le pari « " + p.titre + " » ?\n\nPlus personne ne pourra parier, et les paris de tout le monde seront dévoilés.")) return;
       const res = await api("/api/jeu/admin/clore", { method: "POST", body: { pari: p.id } });
       invalider();
       await chargerEtat(true);
@@ -3543,7 +3617,7 @@
       const ed = S.edition;
       const quand = ed.reouverture;
       if (!quand || (ed.datesInvalides && ed.datesInvalides.reouverture)) throw new Error("Indique une date et une heure valides.");
-      if (!confirm("Rouvrir le pari « " + ed.titre + " » jusqu’au " + heure(dms(quand)) + " ?\n\nSon résultat et ses points sont retirés, et chaque joueur retrouve sa dernière réponse. Pendant la clôture, les paris de tout le monde étaient visibles.")) return;
+      if (!await confirmer("Rouvrir le pari « " + ed.titre + " » jusqu’au " + heure(dms(quand)) + " ?\n\nSon résultat et ses points sont retirés, et chaque joueur retrouve sa dernière réponse. Pendant la clôture, les paris de tout le monde étaient visibles.")) return;
       el.disabled = true;
       try {
         const res = await api("/api/jeu/admin/rouvrir", { method: "POST", body: { pari: ed.id, cloture: quand } });
@@ -3563,7 +3637,7 @@
       const ed = S.edition;
       const quand = ed.cloture_anticipee;
       if (!quand || (ed.datesInvalides && ed.datesInvalides.cloture_anticipee)) throw new Error("Indique une date et une heure valides.");
-      if (!confirm("Clore le pari « " + ed.titre + " » au " + heure(dms(quand)) + " ?\n\nLes réponses données après cette date ne compteront pas, et les paris de tout le monde seront dévoilés.")) return;
+      if (!await confirmer("Clore le pari « " + ed.titre + " » au " + heure(dms(quand)) + " ?\n\nLes réponses données après cette date ne compteront pas, et les paris de tout le monde seront dévoilés.")) return;
       const res = await api("/api/jeu/admin/clore", { method: "POST", body: { pari: ed.id, date: quand } });
       S.edition = null;
       invalider();
@@ -3614,7 +3688,7 @@
       }
     },
     "annuler-resultat": async (el) => {
-      if (!confirm("Annuler le résultat ? Les points de ce pari repasseront à 0.")) return;
+      if (!await confirmer("Les points de ce pari repasseront à 0 pour tout le monde.", { titre: "Annuler le résultat ?", ok: "Annuler le résultat", annuler: "Garder le résultat", danger: true })) return;
       await api("/api/jeu/admin/annuler-resultat", { method: "POST", body: { pari: el.dataset.pari } });
       delete S.resolution[el.dataset.pari];
       invalider();
@@ -3625,7 +3699,7 @@
     "enregistrer-tableau": async (el) => {
       const corps = lireTableau();
       // Une case d'avancement cochée ou décochée : confirmation avec ce qui va se passer et ce qu'il faut vérifier.
-      if (!confirmerCases(corps.scrutin)) { notifier("Rien n’a été enregistré."); return; }
+      if (!(await confirmerCases(corps.scrutin))) { notifier("Rien n’a été enregistré."); return; }
       el.disabled = true;
       const zoneErreurs = app.querySelector("#erreurs-tableau");
       if (zoneErreurs) zoneErreurs.innerHTML = "";
@@ -3643,9 +3717,9 @@
         // Un retrait ou une déclaration va clore un pari ouvert : l'admin confirme, sinon rien n'est enregistré.
         if (res.aConfirmer) {
           const lignes = res.aConfirmer.map((i) => "« " + i.titre + " » sera clos au " + jour(dms(i.cloture)) + " (" + (i.quoi === "retrait" ? "retrait" : "déclaration") + " de " + i.candidats.join(" et ") + ").");
-          const message = "Attention, ça va clore " + (lignes.length > 1 ? "des paris" : "un pari") + " :\n\n" + lignes.join("\n") +
-            "\n\nLes réponses données ce jour-là ou après ne compteront pas, et le résultat sera calculé tout de suite.\n\nValider ?";
-          if (!confirm(message)) {
+          const message = lignes.map((l) => "- " + l).join("\n") +
+            "\n\nLes réponses données ce jour-là ou après ne compteront pas, et le résultat sera calculé tout de suite.";
+          if (!await confirmer(message, { titre: "Attention, cet enregistrement va clore " + (lignes.length > 1 ? "des paris" : "un pari"), ok: "Enregistrer et clore" })) {
             el.disabled = false;
             notifier("Rien n’a été enregistré.");
             return;
@@ -3700,7 +3774,7 @@
     },
     "cotes-parrainages": async (el) => {
       if (S.tableau && S.tableau.candidats.some((c) => (c.statut === "declare" || c.statut === "pressenti") && c.cote_parrainages !== null) &&
-        !confirm("Remplacer les cotes des 500 signatures de tous les candidats déclarés et pressentis ? Tes ajustements seront écrasés.")) return;
+        !await confirmer("Remplacer les cotes des 500 signatures de tous les candidats déclarés et pressentis ? Tes ajustements seront écrasés.")) return;
       el.disabled = true;
       try {
         const res = await api("/api/jeu/admin/cotes-parrainages", { method: "POST" });
@@ -3718,7 +3792,7 @@
     },
     "importer-sondages": async (el) => {
       if (S.tableau && S.tableau.candidats.some((c) => c.intention_t1 !== null) &&
-        !confirm("Remplacer les intentions de vote du 1er tour par la moyenne des derniers sondages ? Tes ajustements sur les candidats trouvés dans les sondages seront écrasés.")) return;
+        !await confirmer("Remplacer les intentions de vote du 1er tour par la moyenne des derniers sondages ? Tes ajustements sur les candidats trouvés dans les sondages seront écrasés.")) return;
       el.disabled = true;
       try {
         const res = await api("/api/jeu/admin/import-sondages", { method: "POST" });
@@ -3767,11 +3841,16 @@
         await navigator.clipboard.writeText(texte);
         notifier("Invitation copiée : colle-la dans ta messagerie.");
       } catch (err) {
-        window.prompt("Copie ce message :", texte);
+        await boiteDialogue({
+          titre: "Copie ce message",
+          html: '<p class="petit discret">La copie automatique n’a pas marché : sélectionne le texte et copie-le.</p><textarea readonly rows="6" style="width:100%" data-a-copier>' + esc(texte) + "</textarea>",
+          enLigne: true,
+          boutons: [{ valeur: "ok", libelle: "Fermer", classe: "bouton", defaut: true }],
+        });
       }
     },
     "supprimer-invitation": async (el) => {
-      if (!confirm("Supprimer ce code ? Les comptes déjà créés avec ne sont pas touchés.")) return;
+      if (!await confirmer("Supprimer ce code ? Les comptes déjà créés avec ne sont pas touchés.")) return;
       await api("/api/jeu/admin/invitation-supprimer", { method: "POST", body: { id: el.dataset.id } });
       vueAdmin("invitations");
     },
