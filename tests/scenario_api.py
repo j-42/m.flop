@@ -169,6 +169,32 @@ def main():
     code, r = appel("POST", "/api/jeu/admin/calendrier", {"defaut": True}, ta)
     verifier("calendrier : retour aux dates par défaut", code == 200 and r["calendrier"]["parDefaut"] and r["calendrier"]["dates"] == dates, r)
 
+    # Emails : préférences, annonce à la publication, récapitulatif, désabonnement.
+    # L'envoi lui-même dépend du serveur SMTP réglé dans PocketBase : il n'est pas testé ici.
+    code, e = appel("GET", "/api/jeu/etat", jeton=tj)
+    verifier("emails : abonné par défaut", e["moi"].get("mailsRecap") is True and e["moi"].get("mailsNouveaux") is True, e["moi"])
+    code, m0 = appel("GET", "/api/jeu/admin/mails", jeton=ta)
+    verifier("emails : état de la file pour l'admin", code == 200 and "compte" in m0 and m0.get("prochainRecap"), m0)
+    code, r = appel("GET", "/api/jeu/admin/mails", jeton=tj)
+    verifier("emails : état de la file interdit aux joueurs", code in (401, 403), r)
+    annonce = dict(pari, titre="Pari annoncé", statut="publie", prevenir=True, ouverture=iso(datetime.now(timezone.utc) - timedelta(minutes=1)),
+                   cloture=iso(datetime.now(timezone.utc) + timedelta(days=2)))
+    code, r = appel("POST", "/api/jeu/admin/pari", annonce, ta)
+    verifier("emails : publication avec annonce", code == 200 and r.get("annonces", 0) >= 2, r)
+    p_annonce = r.get("id")
+    code, r = appel("POST", "/api/jeu/admin/pari", dict(annonce, titre="Second pari annoncé"), ta)
+    code, m1 = appel("GET", "/api/jeu/admin/mails", jeton=ta)
+    verifier("emails : deux annonces regroupées (un email par joueur)", m1["compte"]["attente"] == m0["compte"]["attente"] + r.get("annonces", -1), m1["compte"])
+    code, r = appel("POST", "/api/jeu/admin/pari", dict(annonce, id=p_annonce, titre="Pari annoncé, corrigé"), ta)
+    verifier("emails : pas de nouvelle annonce pour un pari déjà publié", code == 200 and r.get("annonces") == 0, r)
+    code, r = appel("POST", "/api/jeu/preferences-mails", {"recap": False}, tj)
+    verifier("emails : désabonnement du récapitulatif dans le profil", code == 200 and r.get("mailsRecap") is False and r.get("mailsNouveaux") is True, r)
+    code, r = appel("POST", "/api/jeu/admin/mails-recap", {}, ta)
+    verifier("emails : récapitulatif préparé pour l'admin seul (le joueur est désabonné)", code == 200 and r.get("prepares") == 1, r)
+    code, r = appel("POST", "/api/jeu/preferences-mails", {"recap": True}, tj)
+    code, r = appel("POST", "/api/jeu/desabonnement", {"jeton": "x" * 40, "type": "recap"})
+    verifier("emails : lien de désabonnement inconnu refusé", code == 404, r)
+
     print()
     print("%d échec(s)" % len(ECHECS) if ECHECS else "Tout est OK.")
     sys.exit(1 if ECHECS else 0)

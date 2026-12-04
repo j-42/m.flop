@@ -22,6 +22,7 @@ Le tableau de bord `/_/` montre tous les pronos, y compris ceux des paris encore
 | Candidats | Le tableau unique des candidats : statuts, dates de déclaration et de retrait, ralliements, parrainages, sondages et résultats des deux tours. Les cases d'avancement du scrutin. Les contrôles. Les imports |
 | Guildes | Création et suppression des guildes, nom et couleur, fausses pubs et leurs réglages |
 | Médias | Image d'accueil, musique de fond, son « Valider mon pari » et sons des bords politiques |
+| Emails | La file des emails aux joueurs : en attente, envoyés, en échec, annulés ; le prochain récapitulatif ; les abonnés. Boutons **Préparer le récapitulatif maintenant** et **Relancer les emails en échec** |
 | Invitations | Les codes d'invitation, à usage unique ou de groupe |
 | Joueurs | La liste des joueurs, leur guilde et leur rôle |
 | Guide | Ce guide |
@@ -42,6 +43,8 @@ Exemple, pour « Les 500 signatures » : le résultat est oui pour chaque candid
 | Cotes calculées (podium, flop, premier, dernier, élu) | Calculées depuis les sondages du tableau, jamais saisies |
 | Dates des étapes et dates clés du calendrier | Onglet Calendrier |
 | Titre, dates, coefficient, barème, statut d'un pari | Onglet Paris, page Modifier du pari |
+| Annonce d'un pari par email | Onglet Paris, page Modifier du pari, case « Prévenir les joueurs par email », à la première publication |
+| Serveur d'envoi des emails, adresse du site | Tableau de bord PocketBase `/_/`, Settings |
 | Points fixes, seuil de cote du « Nombre de parrainages » | Onglet Paris, page Modifier du pari |
 | Résultat d'un pari non relié (top d'un sondage, pari ponctuel) et de l'entartage | Onglet Paris, page Résultat du pari |
 
@@ -79,7 +82,7 @@ Les cotes d'un pari relié au tableau sont figées au premier pari : elles ne su
 2. Choisis s'il est **relié au tableau des candidats**. Un pari relié prend sa liste de réponses dans le tableau, et souvent ses cotes et son résultat aussi. Un pari non relié se remplit à la main.
 3. Renseigne le titre, la description, l'étape, les dates d'ouverture et de clôture, et le coefficient. Un nouveau pari est créé dans l'étape en cours. Choisir une étape remplit l'ouverture et la clôture : voir [Le calendrier de l'élection](#le-calendrier-de-lélection).
 4. Remplis les cotes si le pari en demande. L'aperçu à côté de chaque cote montre le gain correspondant.
-5. Coche **Publié** et enregistre.
+5. Coche **Publié** et enregistre. Laisse cochée « Prévenir les joueurs par email » pour annoncer le pari : voir [Emails aux joueurs](#emails-aux-joueurs).
 
 Le jeu refuse la publication si une cote manque, s'il n'y a pas assez de réponses, ou si les cotes d'un pari à choix ne font pas environ 100 %, à 5 points près. Pour un classement, c'est 100 % par place. Ce contrôle de somme ne s'applique pas aux paris reliés, dont les cotes calculées peuvent dépasser 100 % de quelques points.
 
@@ -382,6 +385,24 @@ Dans son profil, chaque joueur a un bloc « Vos préférences publicitaires », 
 - Par défaut, « Tout accepter » : il ne voit que les pubs de sa guilde.
 - « Continuer sans personnalisation » ouvre une fenêtre « Êtes-vous sûr ? ». S'il confirme, il voit les pubs de toutes les guildes, et un message lui annonce que ses préférences « seront prises en compte sous 30 jours ouvrés » (en réalité, tout de suite).
 - « Tout accepter » le ramène aux pubs de sa guilde.
+
+## Emails aux joueurs
+
+Deux sortes d'emails partent aux joueurs, depuis le serveur d'envoi réglé dans le tableau de bord PocketBase (`/_/`, Settings, Mail settings). L'adresse du site (Settings, Application URL) sert aux liens des emails.
+
+| Email | Quand | Contenu |
+|---|---|---|
+| Annonce des nouveaux paris | À la première publication d'un pari, si la case « Prévenir les joueurs par email » est cochée (elle l'est par défaut) | Titre, description, date d'ouverture si elle est à venir, date de clôture, lien vers le pari. Les paris publiés dans les 10 minutes sont dans le même email |
+| Récapitulatif | Chaque dimanche à 18 h, heure de Paris | Les paris ouverts où il manque une réponse au joueur : pas encore parié, ou un nom ajouté au pari depuis sa réponse. « Mon vote » n'y figure pas. Un joueur à qui il ne manque rien ne reçoit rien |
+
+- La case n'apparaît que sur un pari jamais publié. Republier ou corriger un pari publié n'envoie rien.
+- Le contenu est calculé au moment de l'envoi : un pari clos, supprimé ou déjà joué entre-temps n'y figure plus, et un email qui n'a plus rien à dire est annulé.
+- Les emails partent par paquets de 10 par minute. En cas d'erreur, ils repartent plus tard (15, 30, 45 minutes…), puis passent « En échec » après 5 essais.
+- Chaque joueur est abonné aux deux par défaut. Il se désabonne de l'un ou de l'autre dans son profil (« Tes emails ») ou par le lien en bas de chaque email, sans se connecter.
+- **Préparer le récapitulatif maintenant** l'envoie sans attendre dimanche ; celui de dimanche part quand même.
+- Une fois un serveur d'envoi réglé, PocketBase envoie aussi ses propres emails, en anglais : en particulier « Login from a new location » quand un joueur se connecte depuis un nouvel appareil. Ils se règlent dans le tableau de bord, Collections, `users`, Options.
+
+Volume : avec une adresse Gmail, la limite est d'environ 500 destinataires par jour. Un récapitulatif ou une annonce compte un email par joueur abonné.
 
 ## Médias
 

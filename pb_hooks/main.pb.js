@@ -131,7 +131,8 @@ routerAdd("GET", "/api/jeu/etat", (e) => {
 
   const monEmail = e.auth.getString("email");
   return e.json(200, {
-    moi: Object.assign({}, moi, { email: monEmail, pubsGenerales: e.auth.getBool("pubs_generales") }),
+    moi: Object.assign({}, moi, { email: monEmail, pubsGenerales: e.auth.getBool("pubs_generales"),
+      mailsRecap: !e.auth.getBool("sans_mail_recap"), mailsNouveaux: !e.auth.getBool("sans_mail_nouveaux") }),
     guildes: guildes,
     joueurs: joueurs.map((j) => ({ id: j.id, pseudo: j.pseudo, guilde: j.guilde })),
     candidats: candidats,
@@ -228,6 +229,23 @@ routerAdd("POST", "/api/jeu/preferences-pubs", (e) => {
   return e.json(200, { ok: true, pubsGenerales: b.generales === true });
 }, $apis.requireAuth("users"));
 
+// Emails : { recap, nouveaux } à vrai pour rester abonné.
+routerAdd("POST", "/api/jeu/preferences-mails", (e) => {
+  const b = e.requestInfo().body || {};
+  const u = $app.findRecordById("users", e.auth.id);
+  if (b.recap !== undefined) u.set("sans_mail_recap", b.recap !== true);
+  if (b.nouveaux !== undefined) u.set("sans_mail_nouveaux", b.nouveaux !== true);
+  $app.save(u);
+  return e.json(200, { ok: true, mailsRecap: !u.getBool("sans_mail_recap"), mailsNouveaux: !u.getBool("sans_mail_nouveaux") });
+}, $apis.requireAuth("users"));
+
+// Public : lien de désabonnement d'un email, sans connexion. { jeton, type, abonner }.
+routerAdd("POST", "/api/jeu/desabonnement", (e) => {
+  const mails = require(`${__hooks}/mails_lib.js`);
+  const b = e.requestInfo().body || {};
+  return e.json(200, Object.assign({ ok: true }, mails.desabonner($app, b.jeton, String(b.type || ""), b.abonner === true)));
+});
+
 // ---------- Joueur connecté : lancer un duel ----------
 routerAdd("POST", "/api/jeu/duel", (e) => {
   const lib = require(`${__hooks}/jeu_lib.js`);
@@ -295,9 +313,16 @@ routerAdd("POST", "/api/jeu/admin/pari", (e) => {
     // Changement qui touche aux points déjà en jeu : l'admin confirme, puis les points sont recalculés.
     if (avertissements.length && !b.forcer) return e.json(200, { ok: false, aConfirmer: avertissements, nbParieurs: pronosPari.length, resolu: actuel.statut === "resolu" });
     if (actuel.statut === "resolu") d.statut = "resolu";
+    // Noms ajoutés à la main après les premiers paris : datés, pour les signaler dans le récapitulatif des emails.
+    if (pronosPari.length) {
+      const avantIds = (actuel.options || []).map((o) => o.id);
+      const quand = new Date().toISOString();
+      (d.options || []).forEach((o) => { if (avantIds.indexOf(o.id) < 0 && !o.ajoute) o.ajoute = quand; });
+    }
   } else {
     rec = new Record($app.findCollectionByNameOrId("paris"));
   }
+  const dejaPublie = b.id && (rec.getString("statut") === "publie" || rec.getString("statut") === "resolu");
   const ancienneCloture = b.id ? lib.dateMs(rec.getString("cloture")) : 0;
   ["titre", "description", "type", "phase", "ouverture", "cloture", "coef", "options", "config", "statut"].forEach((k) => rec.set(k, d[k]));
   $app.runInTransaction((tx) => {
@@ -309,7 +334,12 @@ routerAdd("POST", "/api/jeu/admin/pari", (e) => {
   });
   // Un pari relié déjà clos est résolu tout de suite si le tableau contient son résultat.
   if (d.config.lien) lib.synchroniserParis($app);
-  return e.json(200, { ok: true, id: rec.id });
+  // Première publication, case « Prévenir les joueurs par email » cochée : annonce mise en file d'attente.
+  let annonces = 0;
+  if (b.prevenir === true && d.statut === "publie" && !dejaPublie && lib.dateMs(d.cloture) > Date.now()) {
+    annonces = require(`${__hooks}/mails_lib.js`).annoncerPari($app, rec.id);
+  }
+  return e.json(200, { ok: true, id: rec.id, annonces: annonces });
 }, $apis.requireAuth("users"));
 
 routerAdd("POST", "/api/jeu/admin/resoudre", (e) => {
@@ -852,6 +882,37 @@ cronAdd("flop-paris-relies", "*/10 * * * *", () => {
   const lib = require(`${__hooks}/jeu_lib.js`);
   try { lib.synchroniserParis($app, true); } catch (err) { $app.logger().error("Synchronisation des paris reliés", "erreur", String(err)); }
 });
+
+// Emails : chaque minute, le récapitulatif du dimanche à 18 h et un paquet d'emails de la file (mails_lib.js).
+cronAdd("flop-emails", "* * * * *", () => {
+  const mails = require(`${__hooks}/mails_lib.js`);
+  try { mails.tache($app); } catch (err) { $app.logger().error("Envoi des emails", "erreur", String(err)); }
+});
+
+// Administration des emails : compteurs, derniers envois, prochain récapitulatif.
+routerAdd("GET", "/api/jeu/admin/mails", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  return e.json(200, require(`${__hooks}/mails_lib.js`).etatAdmin($app));
+}, $apis.requireAuth("users"));
+
+// Récapitulatif préparé tout de suite, sans attendre dimanche.
+routerAdd("POST", "/api/jeu/admin/mails-recap", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const mails = require(`${__hooks}/mails_lib.js`);
+  const n = mails.preparerRecap($app);
+  return e.json(200, Object.assign({ ok: true, prepares: n }, mails.etatAdmin($app)));
+}, $apis.requireAuth("users"));
+
+// Les emails en échec repartent dans la file.
+routerAdd("POST", "/api/jeu/admin/mails-relancer", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const mails = require(`${__hooks}/mails_lib.js`);
+  const n = mails.relancerEchecs($app);
+  return e.json(200, Object.assign({ ok: true, relances: n }, mails.etatAdmin($app)));
+}, $apis.requireAuth("users"));
 
 routerAdd("POST", "/api/jeu/admin/import-candidats", (e) => {
   const lib = require(`${__hooks}/jeu_lib.js`);

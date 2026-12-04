@@ -11,7 +11,7 @@ Monsieur Flop est un jeu de pronostics sur la présidentielle 2027, construit su
 ## Règles
 
 - Partir de la dernière version du dépôt : ne jamais réécrire un fichier à partir d'une copie plus ancienne.
-- Toute la logique serveur va dans `pb_hooks/jeu_lib.js`, exportée par `module.exports`. Les routes de `pb_hooks/main.pb.js` y accèdent par `` require(`${__hooks}/jeu_lib.js`) ``.
+- Toute la logique serveur va dans `pb_hooks/jeu_lib.js`, sauf les emails aux joueurs, dans `pb_hooks/mails_lib.js`. Les deux sont exportées par `module.exports`. Les routes de `pb_hooks/main.pb.js` y accèdent par `` require(`${__hooks}/jeu_lib.js`) `` et `` require(`${__hooks}/mails_lib.js`) ``.
 - Une évolution du schéma passe par une nouvelle migration numérotée et idempotente. Ne pas modifier une migration existante.
 - Les valeurs partagées entre `jeu_lib.js` et `app.js` (`LIENS`, `ETAPE_DES_LIENS`, `BORDS`, `PLAFOND_POINTS`) se modifient des deux côtés.
 - Une seule source par donnée. Les résultats des parrainages et des deux tours viennent uniquement du tableau des candidats.

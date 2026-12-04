@@ -1513,3 +1513,7 @@ th[aria-sort="ascending"] .tri, th[aria-sort="descending"] .tri { color: var(--e
 
 /* Paris des parrainages : candidat retiré, qui ne compte pas. */
 .ligne-on.retire, .scores-saisie tr.retire { opacity: .55; }
+
+/* Admin, onglet Emails : quatre compteurs. */
+.grille-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 520px) { .grille-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

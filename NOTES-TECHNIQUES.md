@@ -1,6 +1,6 @@
 # Notes techniques de Monsieur Flop
 
-État au 3 décembre 2026. Ce document décrit l'architecture et les règles de fonctionnement du code. Le déploiement et la personnalisation sont dans le [README](README.md). Le fonctionnement vu de l'administrateur est dans le [guide d'administration](guide-admin.md).
+État au 4 décembre 2026. Ce document décrit l'architecture et les règles de fonctionnement du code. Le déploiement et la personnalisation sont dans le [README](README.md). Le fonctionnement vu de l'administrateur est dans le [guide d'administration](guide-admin.md).
 
 ## 1. Objet
 
@@ -28,7 +28,8 @@ docker-compose.yml      Service, volume flop_data, durcissement (read_only, cap_
 pb_migrations/          Schéma et données de départ, dans l'ordre des numéros
 pb_hooks/
   jeu_lib.js            Toute la logique : points, états, paris reliés, cotes, imports, trophées
-  main.pb.js            Routes HTTP, tâche planifiée, en-têtes de sécurité
+  mails_lib.js          Emails aux joueurs : file d'attente, annonces, récapitulatif, envoi, désabonnement
+  main.pb.js            Routes HTTP, tâches planifiées, en-têtes de sécurité
 pb_public/
   index.html            Squelette de la page, conteneurs fixes (toast, promotion de grade)
   app.js                Toute l'interface (routeur, vues, administration)
@@ -57,7 +58,7 @@ Toutes les règles d'accès des collections sont fermées (`null`) : rien n'est 
 
 | Collection | Champs principaux | Notes |
 |---|---|---|
-| `users` (auth) | `pseudo` (unique, insensible à la casse), `guilde` (relation), `role` (`joueur` ou `admin`), `pubs_generales` (booléen) | Le premier inscrit devient `admin`. `pubs_generales` faux (défaut) : pubs de sa guilde ; vrai : pubs de toutes les guildes |
+| `users` (auth) | `pseudo` (unique, insensible à la casse), `guilde` (relation), `role` (`joueur` ou `admin`), `pubs_generales` (booléen), `sans_mail_recap`, `sans_mail_nouveaux` (booléens), `jeton_mails` (texte caché) | Le premier inscrit devient `admin`. `pubs_generales` faux (défaut) : pubs de sa guilde ; vrai : pubs de toutes les guildes. `sans_mail_…` faux (défaut) : abonné. `jeton_mails` : jeton des liens de désabonnement, créé au premier email |
 | `guildes` | `nom`, `couleur`, `ordre`, `pubs` (fichiers, 30 au plus, 5 Mo, PNG, JPEG, GIF, WebP), `pubs_infos` (JSON) | `pubs_infos` : réglages de chaque pub, par nom de fichier : `{ lien, adresse, bouton, texte }` ; adresse et bouton masqués par défaut (`infosPub`) |
 | `candidats` | `nom`, `parti`, `statut`, `donnees` (JSON) | Statuts : `pressenti`, `declare`, `officiel`, `non_retenu`, `retire` |
 | `paris` | `titre`, `description`, `type`, `phase`, `ouverture`, `cloture`, `coef`, `options` (JSON), `config` (JSON), `statut`, `resultat` (JSON), `resolu_le` | Statuts : `brouillon`, `publie`, `resolu` |
@@ -66,6 +67,7 @@ Toutes les règles d'accès des collections sont fermées (`null`) : rien n'est 
 | `duels` | `lanceur`, `adversaire`, `pari` | Unique par (lanceur, adversaire, pari) |
 | `invitations` | `code`, `utilisations_max`, `utilisations`, `note` | |
 | `medias` | `cle` (unique), `fichiers` (fichiers, 50 au plus, 20 Mo, sons et images) | Un enregistrement par emplacement (5.3) |
+| `emails` | `joueur`, `type` (`nouveaux`, `recap`), `paris` (JSON, identifiants), `statut` (`attente`, `envoye`, `echec`, `annule`), `essais`, `erreur`, `apres` (ISO : pas d'envoi avant), `envoye_le`, `created` | File d'attente des emails (8.8) |
 | `reglages` | `cle` (unique), `valeur` (JSON) | Voir ci-dessous |
 
 Les relations de `pronos`, `historique` et `duels` vers `paris` et `users` sont en suppression en cascade.
@@ -88,6 +90,7 @@ Les relations de `pronos`, `historique` et `duels` vers `paris` et `users` sont 
 |---|---|
 | `scrutin` | `liste_officielle`, `resultats_t1`, `resultats_t2` (booléens, les trois cases d'avancement) ; `t1` et `t2` : `{ abstention, blanc }` ; `sondage` : informations du dernier import des sondages |
 | `duels` | `{ gain, perte }` : points du gagnant et du perdant d'un duel |
+| `emails` | `{ dernier_recap }` : jour (Paris, `aaaa-mm-jj`) du dernier récapitulatif préparé |
 | `calendrier` | `{ dates, estimees }` : sept dates ISO UTC (`debut_campagne`, `cloture_parrainages`, `decret`, `fin_parrainages`, `premier_tour`, `second_tour`, `trophees`) et un booléen « estimée » par date. Absente : `CALENDRIER_DEFAUT` de `jeu_lib.js` (présidentielle 2027). Lecture `lireCalendrier`, écriture contrôlée `ecrireCalendrier` (dates dans l'ordre), retour au défaut `calendrierParDefaut` (supprime la clé) |
 | `cache_cotes` | Dernier résultat de la simulation des cotes du 1er tour, avec la signature des données d'entrée |
 | `import_ignores` | Noms des candidats supprimés du tableau, que l'import des candidats ne rajoute pas |
@@ -135,10 +138,12 @@ Toutes les routes sont dans `main.pb.js`. Les routes joueur exigent un compte co
 | `POST /api/jeu/parier`, `POST /api/jeu/retirer` | Poser, modifier ou retirer son pari tant que le pari est ouvert |
 | `POST /api/jeu/pseudo` | Changer de pseudo |
 | `POST /api/jeu/preferences-pubs` | `{ generales }` : préférence publicitaire du joueur |
+| `POST /api/jeu/preferences-mails` | `{ recap, nouveaux }` : abonnement aux deux sortes d'emails |
+| `POST /api/jeu/desabonnement` | Public : `{ jeton, type, abonner }`, lien de désabonnement d'un email, sans connexion |
 | `POST /api/jeu/duel` | Lancer un duel sur un pari |
 | `GET /api/jeu/classement` | Classement, évolution, duels, trophées |
 | `GET /api/jeu/medias` | Public : adresses de l'image d'accueil, de la musique, des sons « Valider » et des sons par bord |
-| `POST admin/pari` | Créer ou modifier un pari |
+| `POST admin/pari` | Créer ou modifier un pari. `prevenir: true` à la première publication : annonce par email (`annoncerPari`), réponse `annonces` = nombre de joueurs prévenus |
 | `POST admin/clore` | Clôture anticipée, à maintenant ou à une date passée |
 | `POST admin/calendrier` | `{ dates, estimees }` : enregistre le calendrier ; `{ defaut: true }` : revient aux dates par défaut. Ne modifie aucun pari |
 | `POST admin/rouvrir` | `{ pari, cloture }` : rouvre un pari clos ou résolu jusqu'à une date future ; retire résultat et points, rétablit la dernière réponse de chaque joueur depuis `historique` (`rouvrir`) |
@@ -158,13 +163,15 @@ Toutes les routes sont dans `main.pb.js`. Les routes joueur exigent un compte co
 | `GET admin/medias`, `POST admin/media-ajouter` (multipart : `cle`, `fichiers`), `admin/media-supprimer` | Médias, par emplacement |
 | `GET admin/invitations`, `POST admin/invitation`, `admin/invitation-supprimer` | Codes d'invitation |
 | `GET admin/joueurs`, `POST admin/role` | Liste des joueurs, rôle admin |
+| `GET admin/mails`, `POST admin/mails-recap`, `admin/mails-relancer` | File des emails : compteurs, derniers emails, prochain récapitulatif ; récapitulatif préparé tout de suite ; emails en échec remis en attente |
 
 Les chemins `admin/…` sont sous `/api/jeu/admin/`.
 
 Autres éléments de `main.pb.js` :
 
 - `routerUse` ajoute aux pages du site une politique de sécurité du contenu stricte (aucun script externe, aucun appel réseau hors du site), `Referrer-Policy` et `Permissions-Policy` ;
-- la tâche planifiée `flop-paris-relies` tourne toutes les 10 minutes et résout les paris reliés qui viennent de se clore (`synchroniserParis` en mode résolution seule).
+- la tâche planifiée `flop-paris-relies` tourne toutes les 10 minutes et résout les paris reliés qui viennent de se clore (`synchroniserParis` en mode résolution seule) ;
+- la tâche planifiée `flop-emails` tourne chaque minute : récapitulatif du dimanche, puis un paquet d'emails (`mails_lib.tache`).
 
 ## 7. Pièges de PocketBase (JSVM)
 
@@ -243,6 +250,14 @@ Source : dépôt public 2027etmoi, sous Licence ouverte, fichiers `data/sondages
 - `importerCandidats` ajoute les déclarés et pressentis absents du tableau, sauf ceux de `import_ignores`. Il complète les dates de déclaration manquantes et passe en `retire` ceux qui ont renoncé. Il ne touche pas aux `officiel` ni aux `non_retenu`.
 - `importerSondages` calcule la moyenne des sondages récents du 1er tour (moyenne des hypothèses de chaque sondage, puis moyenne des sondages) et renseigne `intention_t1`, ainsi que le bord manquant.
 
+### 8.8 Emails (`mails_lib.js`)
+
+- File d'attente : collection `emails`, un enregistrement par joueur et par email. Envoi par `$app.newMailClient().send(new MailerMessage(…))`, avec le serveur SMTP et l'expéditeur réglés dans PocketBase (`settings().smtp`, `settings().meta`). Liens : `settings().meta.appURL`.
+- Annonce (`annoncerPari`) : à la première publication d'un pari avec `prevenir`, ajouté à l'email `nouveaux` en attente de chaque joueur abonné, ou nouvel email avec `apres` = maintenant + 10 minutes (`DELAI_REGROUPEMENT`) : les paris publiés entre-temps sont regroupés.
+- Récapitulatif (`preparerRecap`) : le dimanche à partir de 18 h, heure de Paris, une fois par jour (`reglages.emails.dernier_recap`). Paris publiés, ouverts, hors « Mon vote », sans prono du joueur ou avec un nom ajouté depuis sa réponse (`parisEnAttente`, `nomsAjoutesDepuis`). Les options ajoutées après les premiers paris portent `ajoute` (ISO) : posé par `optionsReliees` pour les paris reliés, par la route `admin/pari` pour un ajout à la main, gardé par `normaliserPari`.
+- Envoi (`tache`, `envoyer`) : au plus `PAR_MINUTE` (10) emails par minute. Contenu calculé à l'envoi (`contenu`) : email annulé s'il n'y a plus rien à dire, ou si le joueur s'est désabonné. Erreur : nouvel essai à 15, 30, 45… minutes, `echec` après 5 essais.
+- Désabonnement (`desabonner`) : `users.jeton_mails` (40 caractères, créé au premier email), lien `#/desabonnement/<jeton>/<type>` et en-tête `List-Unsubscribe`.
+
 ## 9. Interface (`app.js`)
 
 Un seul fichier, découpé en sections commentées : outils, volumes et sons, navigation, connexion et inscription, accueil, page d'un pari, classement, calendrier, règles, profil, administration, actions, saisies, formulaires, écouteurs.
@@ -281,7 +296,7 @@ Le texte de la page Règles (`app.js`), le guide d'administration et le README d
 
 ## 12. Tests
 
-`tests/parcours_complet.py` joue tout le jeu dans le temps (campagne, parrainages, deux tours, duels, corrections de l'admin, pubs, médias, guildes, remise à zéro) et vérifie les points obtenus. `tests/scenario_api.py` vérifie de bout en bout les routes principales sur une instance locale vierge : comptes et invitations, droits, pari, clôture, résultat, points, nettoyage, contrôles du tableau, médias. Mode d'emploi dans [tests/LISEZMOI.md](tests/LISEZMOI.md). Il n'y a pas de test automatisé de l'interface. Les vérifications visuelles se font dans un navigateur, sur ordinateur et sur téléphone.
+`tests/parcours_complet.py` joue tout le jeu dans le temps (campagne, parrainages, deux tours, duels, corrections de l'admin, pubs, médias, guildes, remise à zéro) et vérifie les points obtenus. `tests/scenario_api.py` vérifie de bout en bout les routes principales sur une instance locale vierge : comptes et invitations, droits, pari, clôture, résultat, points, nettoyage, contrôles du tableau, médias, calendrier, file des emails (préférences, annonce, regroupement, récapitulatif, désabonnement ; l'envoi SMTP lui-même n'est pas testé). Mode d'emploi dans [tests/LISEZMOI.md](tests/LISEZMOI.md). Il n'y a pas de test automatisé de l'interface. Les vérifications visuelles se font dans un navigateur, sur ordinateur et sur téléphone.
 
 ## 13. Conventions
 

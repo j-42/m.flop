@@ -595,7 +595,9 @@ function normaliserPari(b) {
         pct = Number(String(o.pct).replace(",", "."));
         if (!isFinite(pct) || pct < 1 || pct > 99) throw erreur("La probabilité de « " + label + " » doit être entre 1 et 99 %.");
       }
-      options.push({ id: id, label: label, pct: ["scores", "vote", "nombres", "ralliements", "top"].indexOf(b.type) >= 0 ? null : pct });
+      const opt = { id: id, label: label, pct: ["scores", "vote", "nombres", "ralliements", "top"].indexOf(b.type) >= 0 ? null : pct };
+      if (o.ajoute && dateMs(o.ajoute)) opt.ajoute = versISO(o.ajoute);
+      options.push(opt);
     });
   }
 
@@ -1909,7 +1911,9 @@ function optionsReliees(pari, ctx, nbPronos, maintenant) {
   (pari.options || []).forEach((o) => { deja[o.id] = true; });
   // Un nom ajouté en cours de pari doit avoir sa cote, sauf dans les paris sans cote.
   const ajouts = cible.filter((o) => !deja[o.id] && (pari.type === "vote" || pari.type === "nombres" || lien.sansCotes || o.pct !== null));
-  return (pari.options || []).concat(ajouts);
+  // « ajoute » : date d'ajout, pour signaler aux joueurs qui avaient déjà parié un nom arrivé depuis (récapitulatif).
+  const quand = new Date(maintenant || Date.now()).toISOString();
+  return (pari.options || []).concat(ajouts.map((o) => Object.assign({}, o, { ajoute: quand })));
 }
 
 // Met à jour les réponses de tous les paris reliés, puis résout ceux dont le résultat est connu.
@@ -2598,6 +2602,6 @@ module.exports = {
   ETAPE_DES_LIENS, controlesTableau, MEDIAS, EXTENSIONS_MEDIAS, lireMedias, recordMedia, infosPub, accepteNomLibre, pointsLibre, rouvrir, effacerPronosDuPari, lireIgnores, ecrireIgnores, ajouterIgnore,
   importerCandidats, calculerCotesParrainages, derniereCandidature, coteParrainages,
   renommerDansParis, etatTableau, lireScrutin, ecrireScrutin, donneesCandidat, contexteTableau, optionsReliees, synchroniserParis, cotesAffichees, importerSondages,
-  debutJourParis, aujourdhuiParis, lireJour, enLiceA, pressentiA, premierEvenement, pointsProximite,
+  debutJourParis, aujourdhuiParis, decalageParis, lireJour, enLiceA, pressentiA, premierEvenement, pointsProximite,
   ajouterHistorique, rembobiner, clore, impactsTableau, PERSONNE, pubsDesGuildes,
 };

@@ -595,11 +595,13 @@
     nav.hidden = !connecte;
     majNav(hash);
     if (hash !== S.derniereRoute) window.scrollTo(0, 0);
-    app.classList.toggle("large", /^#\/admin(\/(paris|candidats|joueurs|invitations|guildes))?$/.test(hash));
+    app.classList.toggle("large", /^#\/admin(\/(paris|candidats|joueurs|invitations|guildes|emails))?$/.test(hash));
     S.derniereRoute = hash;
     S.jetonRoute++;
     let m;
     try {
+      // Lien de désabonnement d'un email : accessible connecté ou non.
+      if ((m = hash.match(/^#\/desabonnement\/([A-Za-z0-9]+)\/(recap|nouveaux)$/))) return await vueDesabonnement(m[1], m[2]);
       if (!connecte) {
         if ((m = hash.match(/^#\/inscription(?:\/([A-Za-z0-9]+))?/))) return await vueInscription(m[1] || "");
         if (hash.indexOf("#/regles") === 0) return await vueRegles(hash);
@@ -643,6 +645,30 @@
       '<p class="petit discret">Mot de passe oublié : demande à l’admin du jeu de le réinitialiser.</p>' +
       "</div>"
     );
+  }
+
+  // ---------- Désabonnement depuis un email ----------
+  const TYPES_MAILS = { recap: "le récapitulatif du dimanche", nouveaux: "l’annonce des nouveaux paris" };
+  async function vueDesabonnement(jeton, type, abonner) {
+    rendre('<p class="chargement">Un instant…</p>');
+    let r;
+    try {
+      r = await api("/api/jeu/desabonnement", { method: "POST", body: { jeton: jeton, type: type, abonner: !!abonner } });
+    } catch (err) {
+      rendre('<h1>Emails</h1><div class="message message-erreur">' + esc(err.message) + "</div>" +
+        '<p>Tes réglages d’emails sont aussi dans <a href="#/profil">ton profil</a>.</p>');
+      return;
+    }
+    if (S.etat && S.etat.moi) {
+      if (type === "recap") S.etat.moi.mailsRecap = r.abonne;
+      else S.etat.moi.mailsNouveaux = r.abonne;
+    }
+    rendre("<h1>Emails</h1>" +
+      '<div class="carte"><p style="margin-top:0">' + esc(r.pseudo) + ", " + (r.abonne ? "tu reçois de nouveau " : "tu ne recevras plus ") + esc(TYPES_MAILS[type]) + ".</p>" +
+      '<p class="petit discret">Tes autres emails ne changent pas. Tous tes réglages d’emails sont dans <a href="#/profil">ton profil</a>.</p>' +
+      '<button type="button" class="bouton bouton-clair" data-action="' + (r.abonne ? "mail-desabonner" : "mail-reabonner") + '" data-jeton="' + esc(jeton) + '" data-type="' + esc(type) + '">' +
+      (r.abonne ? "Ne plus le recevoir" : "Finalement, je veux le recevoir") + "</button></div>" +
+      '<p><a href="#/paris">Aller aux paris</a></p>');
   }
 
   async function vueInscription(code) {
@@ -1884,7 +1910,7 @@
       "<h3>Un résultat me semble faux.</h3><p>Signale-le à l’admin : il peut corriger le résultat, et les points sont recalculés.</p></section>" +
 
       '<section id="r-donnees"><h2>Tes données</h2>' +
-      "<p>Le jeu enregistre ton email, ton pseudo, ta guilde et tes paris. L’email ne sert qu’à te connecter et n’est visible que par l’admin. Le site est hébergé par l’admin du jeu, sans publicité ni outil de suivi. « Mon vote » est facultatif.</p></section>" +
+      "<p>Le jeu enregistre ton email, ton pseudo, ta guilde et tes paris. L’email sert à te connecter et à t’envoyer deux sortes d’emails : le récapitulatif du dimanche et l’annonce des nouveaux paris. Tu peux arrêter chacun dans ton profil ou par le lien de chaque email. Ton email n’est visible que par l’admin. Le site est hébergé par l’admin du jeu, sans publicité ni outil de suivi. « Mon vote » est facultatif.</p></section>" +
       "</div>";
     rendre(html);
     const sous = (hash || "").split("/")[2];
@@ -1933,6 +1959,10 @@
         : '<p class="cookies-etat">✓ Vous avez tout accepté. Merci pour votre confiance.</p>' +
           '<button type="button" class="cookies-refus" data-action="pubs-refuser">Continuer sans personnalisation</button>') +
       "</div>";
+    html += "<h2>Tes emails</h2>" +
+      '<div class="carte"><label class="case"><input type="checkbox" data-pref-mail="recap"' + (e.moi.mailsRecap !== false ? " checked" : "") + "> Le récapitulatif du dimanche : les paris ouverts où il te manque une réponse</label>" +
+      '<label class="case"><input type="checkbox" data-pref-mail="nouveaux"' + (e.moi.mailsNouveaux !== false ? " checked" : "") + "> L’annonce des nouveaux paris, quand l’admin choisit de prévenir les joueurs</label>" +
+      '<p class="petit discret" style="margin:.5rem 0 0">Envoyés à ' + esc(e.moi.email) + ". Chaque email contient aussi un lien pour arrêter.</p></div>";
     html += "<h2>Changer de pseudo</h2>" +
       '<form class="carte" data-form="pseudo" novalidate>' +
       '<label class="champ"><span>Pseudo</span><input type="text" name="pseudo" value="' + esc(e.moi.pseudo) + '" minlength="2" maxlength="30" autocomplete="nickname" required><small>Entre 2 et 30 caractères. Tes paris, tes points et tes duels te suivent.</small></label>' +
@@ -1963,16 +1993,17 @@
     }
     if (onglet === "pari") return vueEditionPari(id);
     if (onglet === "resultat") return vueResultat(id);
-    const onglets = [["paris", "Paris"], ["calendrier", "Calendrier"], ["candidats", "Candidats"], ["guildes", "Guildes"], ["medias", "Médias"], ["invitations", "Invitations"], ["joueurs", "Joueurs"], ["guide", "Guide"]];
+    const onglets = [["paris", "Paris"], ["calendrier", "Calendrier"], ["candidats", "Candidats"], ["guildes", "Guildes"], ["medias", "Médias"], ["emails", "Emails"], ["invitations", "Invitations"], ["joueurs", "Joueurs"], ["guide", "Guide"]];
 
     let html = '<a class="retour" href="#/profil">' + ICONES.retour + "Profil</a><h1>Administration</h1>" +
       '<nav class="onglets" aria-label="Administration">' + onglets.map((o) => '<a href="#/admin/' + o[0] + '"' + (o[0] === onglet ? ' aria-current="page"' : "") + ">" + o[1] + "</a>").join("") + "</nav>";
     // L'onglet choisi s'affiche tout de suite, avant la réponse du serveur.
-    if ((onglet === "candidats" && !S.tableauFrais) || onglet === "invitations" || onglet === "joueurs" || onglet === "guildes" || onglet === "medias" || onglet === "guide") rendre(html + '<p class="chargement">Chargement…</p>');
+    if ((onglet === "candidats" && !S.tableauFrais) || onglet === "invitations" || onglet === "joueurs" || onglet === "guildes" || onglet === "medias" || onglet === "emails" || onglet === "guide") rendre(html + '<p class="chargement">Chargement…</p>');
     let corps;
     if (onglet === "candidats") corps = await adminTableau();
     else if (onglet === "guildes") corps = await adminGuildes();
     else if (onglet === "medias") corps = await adminMedias();
+    else if (onglet === "emails") corps = await adminEmails();
     else if (onglet === "guide") corps = await adminGuide();
     else if (onglet === "invitations") corps = await adminInvitations();
     else if (onglet === "joueurs") corps = await adminJoueurs(e);
@@ -2040,12 +2071,13 @@
     if (!S.edition || S.edition.cle !== id) {
       const p = e.paris.find((x) => x.id === id);
       if (p) {
-        S.edition = { cle: id, id: p.id, titre: p.titre, description: p.description, type: p.type, phase: p.phase, ouverture: p.ouverture, cloture: p.cloture, coef: p.coef, options: copie(p.options), config: copie(p.config), statut: p.statut, nbParieurs: p.nbParieurs };
+        S.edition = { cle: id, id: p.id, titre: p.titre, description: p.description, type: p.type, phase: p.phase, ouverture: p.ouverture, cloture: p.cloture, coef: p.coef, options: copie(p.options), config: copie(p.config), statut: p.statut, nbParieurs: p.nbParieurs,
+          publieAvant: p.statut === "publie" || p.statut === "resolu", prevenir: true };
       } else {
         // Nouveau pari : l'étape en cours, et ses dates.
         const phase = etapeEnCours();
         const dates = datesEtape(phase) || { ouverture: new Date(maintenant()).toISOString(), cloture: new Date(maintenant() + 86400000).toISOString() };
-        S.edition = { cle: id, id: "", titre: "", description: "", type: "choix", phase: phase, ouverture: dates.ouverture, cloture: dates.cloture, coef: 1, options: [], config: {}, statut: "brouillon", nbParieurs: 0 };
+        S.edition = { cle: id, id: "", titre: "", description: "", type: "choix", phase: phase, ouverture: dates.ouverture, cloture: dates.cloture, coef: 1, options: [], config: {}, statut: "brouillon", nbParieurs: 0, publieAvant: false, prevenir: true };
       }
     }
     const ed = S.edition;
@@ -2072,7 +2104,7 @@
       (ed.statut === "resolu" ? "<span>Résultat saisi</span>" :
         '<label><input type="radio" name="statut" value="brouillon" data-ed="statut"' + (ed.statut === "brouillon" ? " checked" : "") + "> Brouillon</label>" +
         '<label><input type="radio" name="statut" value="publie" data-ed="statut"' + (ed.statut === "publie" ? " checked" : "") + "> Publié</label>") +
-      "</div></div></div></fieldset>" + blocOuAdministre(lien);
+      "</div></div></div>" + caseAnnonce(ed) + "</fieldset>" + blocOuAdministre(lien);
 
     if (ed.type === "estimation") {
       html += '<fieldset><legend>Réglages de l’estimation</legend><div class="grille-2">' +
@@ -2149,6 +2181,13 @@
       (ed.id ? '<button type="button" class="bouton-lien" data-action="supprimer-pari">Supprimer ce pari</button>' : "<span></span>") +
       '<button type="button" class="bouton bouton-rouge" data-action="enregistrer-pari">Enregistrer</button></div>';
     rendre(html);
+  }
+
+  // Première publication : annonce du pari par email aux joueurs abonnés.
+  function caseAnnonce(ed) {
+    if (ed.publieAvant) return "";
+    return '<label class="case" style="margin-top:.75rem"><input type="checkbox" data-ed-prevenir' + (ed.prevenir !== false ? " checked" : "") + "> Prévenir les joueurs par email</label>" +
+      '<p class="petit discret" style="margin:.25rem 0 0">Seulement si tu choisis « Publié ». L’email part 10 minutes après la publication, aux joueurs abonnés aux annonces : les paris publiés entre-temps sont dans le même email.</p>';
   }
 
   // Sous le choix de l'étape : ses dates, et un bouton pour les reprendre dans le pari.
@@ -3166,6 +3205,46 @@
     vueAdmin("calendrier");
   }
 
+  // ---------- Emails aux joueurs ----------
+  async function preferenceMail(el) {
+    const k = el.dataset.prefMail;
+    const corps = {};
+    corps[k] = el.checked;
+    try {
+      const r = await api("/api/jeu/preferences-mails", { method: "POST", body: corps });
+      if (S.etat && S.etat.moi) { S.etat.moi.mailsRecap = r.mailsRecap; S.etat.moi.mailsNouveaux = r.mailsNouveaux; }
+      notifier((el.checked ? "Tu recevras " : "Tu ne recevras plus ") + TYPES_MAILS[k] + ".", false, { succes: true });
+    } catch (err) {
+      el.checked = !el.checked;
+      throw err;
+    }
+  }
+
+  const STATUTS_MAILS = { attente: "En attente", envoye: "Envoyé", echec: "En échec", annule: "Annulé" };
+  const NOMS_MAILS = { recap: "Récapitulatif", nouveaux: "Nouveaux paris" };
+  async function adminEmails() {
+    const r = await api("/api/jeu/admin/mails");
+    const c = r.compte || {};
+    let html = '<p class="discret">Deux sortes d’emails partent aux joueurs. Le <strong>récapitulatif</strong>, chaque dimanche à 18 h : les paris ouverts où il manque une réponse au joueur (pas encore parié, ou un nom ajouté depuis sa réponse) ; « Mon vote » n’y figure pas, et un joueur à qui il ne manque rien ne reçoit rien. ' +
+      "L’<strong>annonce</strong> d’un pari, si tu coches « Prévenir les joueurs par email » à sa première publication ; les paris publiés dans les 10 minutes sont regroupés. " +
+      "Les emails partent par paquets de 10 par minute. En cas d’erreur, nouvel essai plus tard, puis « En échec » après 5 essais. Chaque joueur peut se désabonner de l’un ou de l’autre dans son profil ou par le lien de chaque email.</p>";
+    if (!r.smtp) html += '<div class="message message-erreur">Aucun serveur d’envoi n’est réglé dans PocketBase (<code>/_/</code>, Settings, Mail settings) : les emails ne peuvent pas partir.</div>';
+    if (!r.site || /localhost|127\.0\.0\.1/.test(r.site)) html += '<div class="message">L’adresse du site n’est pas réglée dans PocketBase (Settings, Application URL) : les emails partiraient sans lien vers les paris.</div>';
+    html += '<div class="grille-stats grille-4">' +
+      [["attente", c.attente], ["envoye", c.envoye], ["echec", c.echec], ["annule", c.annule]].map((x) =>
+        '<div class="carte"><div class="gain" style="font-size:2rem">' + nb(x[1] || 0) + '</div><div class="discret petit">' + STATUTS_MAILS[x[0]] + "</div></div>").join("") + "</div>";
+    html += '<div class="carte" style="margin-top:1rem"><p style="margin-top:0">Prochain récapitulatif : <strong>' + esc(fmtComplet.format(new Date(dms(r.prochainRecap)))) + "</strong>.</p>" +
+      '<p class="petit discret">Abonnés au récapitulatif : ' + nb(r.abonnes.recap) + " sur " + nb(r.joueurs) + ". Abonnés aux annonces : " + nb(r.abonnes.nouveaux) + " sur " + nb(r.joueurs) + ". Expéditeur : " + esc(r.expediteur || "non réglé") + ".</p>" +
+      '<div class="ligne"><button type="button" class="bouton bouton-clair" data-action="mails-recap">Préparer le récapitulatif maintenant</button>' +
+      (c.echec ? '<button type="button" class="bouton bouton-clair" data-action="mails-relancer">Relancer les emails en échec</button>' : "") + "</div></div>";
+    html += "<h3>Derniers emails</h3>" + (r.derniers.length
+      ? '<div class="defile"><table class="admin-table"><thead><tr><th>Joueur</th><th>Email</th><th class="num">Paris</th><th>Statut</th><th>Date</th><th>Détail</th></tr></thead><tbody>' +
+        r.derniers.map((x) => "<tr><td>" + esc(x.joueur) + "</td><td>" + esc(NOMS_MAILS[x.type] || x.type) + '</td><td class="num">' + nb(x.paris) + "</td><td>" + esc(STATUTS_MAILS[x.statut] || x.statut) + '</td><td class="date">' +
+          (x.quand ? esc(heure(dms(x.quand))) : "") + '</td><td class="petit">' + esc(x.erreur || "") + "</td></tr>").join("") + "</tbody></table></div>"
+      : '<p class="discret">Aucun email pour l’instant.</p>');
+    return html;
+  }
+
   async function adminMedias() {
     const m = (await api("/api/jeu/admin/medias")).medias;
     const SONS = "audio/mpeg,audio/ogg,audio/wav,audio/mp4,audio/x-m4a,audio/aac,.mp3,.ogg,.wav,.m4a,.aac";
@@ -3461,7 +3540,7 @@
           if (!ok) { el.disabled = false; notifier("Rien n’a été enregistré."); return; }
           res = await api("/api/jeu/admin/pari", { method: "POST", body: Object.assign({}, ed, { forcer: true }) });
         }
-        notifier(ed.statut === "publie" ? "Pari enregistré et publié." : "Pari enregistré.");
+        notifier(ed.statut === "publie" ? (res.annonces ? "Pari publié. Email d’annonce prévu pour " + pluriel(res.annonces, "joueur") + ", dans 10 minutes." : "Pari enregistré et publié.") : "Pari enregistré.", false, { succes: true });
         S.edition = null;
         await chargerEtat(true);
         location.hash = "#/admin/paris";
@@ -3685,6 +3764,24 @@
       ed.datesInvalides = {};
       vueEditionPari(ed.cle);
       notifier("Dates de l’étape reprises. Enregistre le pari pour les garder.", false, { succes: true });
+    },
+    "mail-desabonner": (el) => vueDesabonnement(el.dataset.jeton, el.dataset.type, false),
+    "mail-reabonner": (el) => vueDesabonnement(el.dataset.jeton, el.dataset.type, true),
+    "mails-recap": async (el) => {
+      if (!await confirmer("Préparer le récapitulatif maintenant, sans attendre dimanche ?\n\nChaque joueur abonné à qui il manque un pari ouvert reçoit un email dans les minutes qui viennent. Le récapitulatif de dimanche partira quand même.", { ok: "Préparer" })) return;
+      el.disabled = true;
+      try {
+        const r = await api("/api/jeu/admin/mails-recap", { method: "POST", body: {} });
+        notifier(r.prepares ? "Récapitulatif prévu pour " + pluriel(r.prepares, "joueur") + "." : "Aucun joueur abonné n’a de pari en attente : rien à envoyer.", false, { succes: true });
+        vueAdmin("emails");
+      } finally {
+        el.disabled = false;
+      }
+    },
+    "mails-relancer": async () => {
+      const r = await api("/api/jeu/admin/mails-relancer", { method: "POST", body: {} });
+      notifier(pluriel(r.relances, "email relancé", "emails relancés") + ".", false, { succes: true });
+      vueAdmin("emails");
     },
     "regles-duels": async (el) => {
       const val = (k) => app.querySelector('[data-regle-duel="' + k + '"]').value;
@@ -4384,6 +4481,8 @@
     if (el.dataset && el.dataset.date) saisieDate(el, true);
     if (el.dataset && el.dataset.guildeJoueur) changerGuilde(el);
     if (el.dataset && el.dataset.calEstimee && S.calEdit) S.calEdit.estimees[el.dataset.calEstimee] = el.checked;
+    if (el.dataset && el.dataset.edPrevenir !== undefined && S.edition) S.edition.prevenir = el.checked;
+    if (el.dataset && el.dataset.prefMail) preferenceMail(el);
     if (el.closest && (el.closest(".tableau-candidats") || el.dataset.etape)) majControlesTableau();
   });
 

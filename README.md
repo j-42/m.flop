@@ -62,6 +62,17 @@ Autre possibilité : ouvrir le lien d’installation affiché dans `docker compo
 
 **2. Créer le compte admin du jeu.** Le tout premier compte inscrit dans l’application devient automatiquement admin du jeu, sans code d’invitation. L’organisatrice doit le créer avant d’envoyer la moindre invitation.
 
+### Emails
+
+Le jeu envoie deux sortes d'emails aux joueurs : l'annonce des nouveaux paris et un récapitulatif chaque dimanche à 18 h. Il faut pour cela régler un serveur d'envoi dans le tableau de bord `/_/` :
+
+1. **Settings, Application** : « Application URL » = l'adresse publique du jeu, par exemple `https://flop.exemple.fr`. Elle sert aux liens des emails.
+2. **Settings, Mail settings** : nom et adresse d'expéditeur, case « Use SMTP mail server », serveur, port, identifiant et mot de passe. Le bouton « Send test email » vérifie le réglage.
+
+Exemple avec une adresse Gmail dédiée au jeu : activer la validation en deux étapes du compte Google, créer un mot de passe d'application (`myaccount.google.com/apppasswords`), puis serveur `smtp.gmail.com`, port 465, TLS activé, identifiant = l'adresse Gmail, mot de passe = le mot de passe d'application. Gmail limite l'envoi à environ 500 destinataires par jour.
+
+Ces réglages sont gardés dans la base (`pb_data`), pas dans le dépôt. Sans serveur d'envoi, les emails restent dans la file puis passent en échec ; l'onglet **Emails** de l'administration le signale.
+
 ### Données et sauvegardes
 
 Tout l’état du jeu se trouve dans le volume `flop_data`, monté sur `/pb/pb_data` : la base, les comptes, les paris et les sauvegardes. Le reste du conteneur est en lecture seule.
@@ -110,6 +121,7 @@ Côté application :
 | Image d’accueil, musique de fond, sons par bord politique, son « Valider » | Dans le jeu, Administration, onglet **Médias**, voir [Sons et musique](#sons-et-musique) | Immédiate (les joueurs rechargent la page) |
 | Guildes, fausses pubs et leurs réglages (lien, adresse, bouton) | Dans le jeu, Administration, onglet **Guildes** | Immédiate |
 | Dates de l’élection (étapes, dates clés) | Dans le jeu, Administration, onglet **Calendrier** | Immédiate |
+| Serveur d’envoi des emails, adresse du site | Tableau de bord `/_/`, Settings, voir [Emails](#emails) | Immédiate |
 | Nom, sous-titre, grades, textes des étapes du calendrier | `pb_public/config.js` | Après reconstruction de l’image |
 | Guildes, candidats, intentions de vote, paris, résultats | Dans le jeu, Profil puis Administration | Immédiate |
 
@@ -206,7 +218,7 @@ Tout se gère dans l’administration, onglet **Médias**. Les fichiers ne sont 
 Dockerfile            Image : PocketBase vérifié + code du jeu
 docker-compose.yml    Service, volume de données, durcissement
 pb_migrations/        Création de la base, puis évolutions numérotées
-pb_hooks/             Règles du jeu côté serveur (points, secret, duels, trophées, admin)
+pb_hooks/             Règles du jeu côté serveur (points, secret, duels, trophées, admin, emails)
 pb_public/            Interface web (HTML, CSS, JavaScript sans compilation)
 _custom_media/        Archive personnelle, non utilisée par l’application
 tests/                Scénario de test des routes (voir tests/LISEZMOI.md)
