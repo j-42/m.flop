@@ -2552,7 +2552,7 @@ function pubsDesGuildes(app, guilde) {
 // Emplacements possibles et ce qu'ils acceptent. « unique » : un nouveau fichier remplace l'ancien.
 const MEDIAS = {
   affiche: { nom: "Image d’accueil", genre: "image", unique: true },
-  musique: { nom: "Musique de fond", genre: "son", unique: true },
+  musique: { nom: "Musique de fond", genre: "son", unique: false }, // plusieurs fichiers : liste de lecture aléatoire
   valider: { nom: "Son « Valider mon pari »", genre: "son", unique: false },
 };
 BORDS.forEach((b) => { MEDIAS[b] = { nom: "Sons du bord " + b, genre: "son", unique: false }; });

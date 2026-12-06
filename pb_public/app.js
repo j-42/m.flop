@@ -400,7 +400,7 @@
   // Image d'accueil, sons et musique gérés dans l'onglet Médias de l'administration (liste fournie par /api/jeu/medias)
   // ======================================================================
 
-  const Banque = { bords: {}, valider: [], musique: null, affiche: null };
+  const Banque = { bords: {}, valider: [], musique: [], affiche: null };
   let clipEnCours = null;
   // Renvoie true si le son est pris en charge (joué, ou bruitages coupés).
   function jouerFichier(url) {
@@ -433,20 +433,67 @@
   }
 
   // Musique de fond, au volume réglé par le joueur (25 par défaut, discret).
+  // Un seul morceau : en boucle. Plusieurs : lecture aléatoire. Les morceaux sont tirés dans un ordre mélangé ;
+  // quand tous sont passés, on remélange sans rejouer tout de suite le dernier. Le premier morceau est tiré au hasard,
+  // en évitant celui qui a commencé la visite précédente (mémorisé dans le navigateur).
   const Musique = (function () {
     let audio = null;
+    let ordre = [];
+    let dernier = "";
+    let premier = true;
+    function memoire(valeur) {
+      try {
+        if (valeur === undefined) return localStorage.getItem("flop-musique-debut") || "";
+        localStorage.setItem("flop-musique-debut", valeur);
+      } catch (err) { /* stockage indisponible */ }
+      return "";
+    }
+    function melanger(liste) {
+      const l = liste.slice();
+      for (let i = l.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = l[i]; l[i] = l[j]; l[j] = t;
+      }
+      return l;
+    }
+    function suivant() {
+      const liste = Banque.musique;
+      if (liste.length === 1) return liste[0];
+      ordre = ordre.filter((u) => liste.indexOf(u) >= 0);
+      if (!ordre.length) {
+        ordre = melanger(liste);
+        // Jamais deux fois de suite le même morceau ; au premier, pas celui qui a ouvert la visite précédente.
+        const eviter = dernier || (premier ? memoire() : "");
+        if (ordre[0] === eviter) ordre.push(ordre.shift());
+      }
+      return ordre.shift();
+    }
+    function lancer() {
+      const url = suivant();
+      if (premier) { memoire(url); premier = false; }
+      dernier = url;
+      audio = new Audio(url);
+      audio.dataset.src = url;
+      audio.loop = Banque.musique.length === 1;
+      audio.addEventListener("ended", () => {
+        if (audio && audio.dataset.src === url && !audio.loop) { audio = null; appliquer(); }
+      });
+      // Fichier illisible : on passe au suivant, s'il y en a un.
+      audio.addEventListener("error", () => {
+        if (audio && audio.dataset.src === url && Banque.musique.length > 1) { audio = null; setTimeout(appliquer, 1000); }
+      });
+    }
     function appliquer() {
       const v = Volumes.musique;
-      // Musique changée ou retirée dans l'administration : l'ancienne s'arrête.
-      if (audio && audio.dataset.src !== (Banque.musique || "")) { audio.pause(); audio = null; }
-      if (!Banque.musique) return;
+      const liste = Banque.musique;
+      // Morceau retiré dans l'administration : il s'arrête.
+      if (audio && liste.indexOf(audio.dataset.src) < 0) { audio.pause(); audio = null; }
+      if (!liste.length) return;
       if (!v) { if (audio) audio.pause(); return; }
       if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
-      if (!audio) {
-        audio = new Audio(Banque.musique);
-        audio.dataset.src = Banque.musique;
-        audio.loop = true;
-      }
+      if (!audio) lancer();
+      // Un morceau ajouté ou retiré : en boucle seulement s'il n'en reste qu'un.
+      audio.loop = liste.length === 1;
       // Courbe douce : les petits réglages restent discrets.
       audio.volume = Math.pow(v / 100, 2);
       if (audio.paused) {
@@ -462,7 +509,8 @@
       const r = await api("/api/jeu/medias");
       Banque.bords = r.bords || {};
       Banque.valider = r.valider || [];
-      Banque.musique = r.musique || null;
+      // Liste des morceaux ; une ancienne version du serveur renvoyait une seule adresse.
+      Banque.musique = Array.isArray(r.musique) ? r.musique : r.musique ? [r.musique] : [];
       Banque.affiche = r.affiche || null;
     } catch (err) { /* sans médias : les bruitages du navigateur prennent le relais */ }
     majAffiche();
@@ -3266,7 +3314,7 @@
     return '<p class="discret">Les fichiers sont gardés dans la base du jeu et servis aux joueurs tout de suite, sans reconstruire l’image Docker. Un joueur déjà connecté les reçoit en rechargeant la page. ' +
       "Sons : MP3, OGG, WAV, M4A ou AAC. Images : PNG, JPEG, WebP ou GIF. 20 Mo au plus par fichier, 50 fichiers par emplacement. Utilise des fichiers libres de droits ou faits par toi.</p>" +
       carte("affiche", "Image d’accueil", "Affichée en haut de l’accueil et de la page de connexion. Format conseillé : portrait, environ 900 × 1100 pixels, moins de 500 Ko. Un nouveau fichier remplace l’ancien. Sans fichier, l’accueil s’affiche sans image.", true, true) +
-      carte("musique", "Musique de fond", "Jouée en boucle, à faible volume par défaut ; chaque joueur règle son volume avec le bouton haut-parleur. Elle démarre au premier clic sur la page. Un nouveau fichier remplace l’ancien.", false, true) +
+      carte("musique", "Musique de fond", "Un seul morceau : joué en boucle. Plusieurs : lecture aléatoire, sans jouer deux fois de suite le même, et sans commencer par le même morceau qu’à la visite précédente. À faible volume par défaut ; chaque joueur règle son volume avec le bouton haut-parleur. Elle démarre au premier clic sur la page. Pour changer un morceau : supprime-le, puis ajoute le nouveau.", false, false) +
       carte("valider", "Son « Valider mon pari »", "Un fichier tiré au hasard à chaque validation. Sans fichier : le bruit de tampon habituel.", false, false) +
       '<h2>Sons des bords politiques</h2><p class="discret petit">Quand un joueur choisit un candidat (bulletin, oui ou non, classement, menu de « Mon vote »), le jeu joue un fichier tiré au hasard parmi ceux du bord de ce candidat. Le bord se règle dans le tableau des candidats. Sans fichier, ou candidat sans bord : le petit « pop » habituel. Durée conseillée : une à deux secondes, volumes harmonisés entre fichiers.</p>' +
       Object.keys(BORDS).map((b) => carte(b, BORDS[b], "", false, false)).join("");
@@ -4523,9 +4571,9 @@
     boutonSon.setAttribute("aria-expanded", String(!panneauSon.hidden));
     curseurMusique.value = Volumes.musique;
     curseurBruitages.value = Volumes.bruitages;
-    document.getElementById("valeur-musique").textContent = Banque.musique ? (Volumes.musique ? Volumes.musique + " %" : "coupée") : "aucune";
+    document.getElementById("valeur-musique").textContent = Banque.musique.length ? (Volumes.musique ? Volumes.musique + " %" : "coupée") : "aucune";
     document.getElementById("valeur-bruitages").textContent = Volumes.bruitages ? Volumes.bruitages + " %" : "coupés";
-    curseurMusique.disabled = !Banque.musique;
+    curseurMusique.disabled = !Banque.musique.length;
   }
   function fermerPanneauSon() {
     if (panneauSon.hidden) return;
@@ -4535,7 +4583,7 @@
   boutonSon.addEventListener("click", () => {
     panneauSon.hidden = !panneauSon.hidden;
     majBoutonSon();
-    if (!panneauSon.hidden) (Banque.musique ? curseurMusique : curseurBruitages).focus();
+    if (!panneauSon.hidden) (Banque.musique.length ? curseurMusique : curseurBruitages).focus();
   });
   curseurMusique.addEventListener("input", () => {
     Volumes.regler("musique", curseurMusique.value);

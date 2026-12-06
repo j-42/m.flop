@@ -206,7 +206,7 @@ Tout se gère dans l’administration, onglet **Médias**. Les fichiers ne sont 
 
 **Son « Valider mon pari ».** Un fichier tiré au hasard à chaque validation. Sans fichier : le bruit de tampon habituel.
 
-**Musique de fond.** Une seule, jouée en boucle, à faible volume par défaut. Les navigateurs n’autorisent le son qu’après une première action sur la page : la musique démarre au premier clic.
+**Musique de fond.** Un ou plusieurs morceaux, à faible volume par défaut. Un seul morceau est joué en boucle ; plusieurs forment une liste de lecture aléatoire, sans le même morceau deux fois de suite, et sans commencer par le même qu’à la visite précédente. Les navigateurs n’autorisent le son qu’après une première action sur la page : la musique démarre au premier clic.
 
 **Volumes.** Le bouton en forme de haut-parleur, en haut de l’écran, ouvre deux curseurs : volume de la musique (25 par défaut, discret) et volume des bruitages (70 par défaut), de 0 à 100. À 0, c’est coupé. Les bruitages regroupent les sons des bords, le son « Valider » et les sons fabriqués par le navigateur. Chaque joueur règle les siens ; ils sont gardés dans son navigateur. Sans fichier de musique, le curseur de la musique est grisé.
 

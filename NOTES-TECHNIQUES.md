@@ -102,7 +102,7 @@ Clés et contenus, définis par `MEDIAS` dans `jeu_lib.js` :
 | Clé | Contenu | Fichiers |
 |---|---|---|
 | `affiche` | Image d'accueil | Un seul : un ajout remplace l'existant |
-| `musique` | Musique de fond | Un seul : un ajout remplace l'existant |
+| `musique` | Musique de fond | Plusieurs : liste de lecture |
 | `valider` | Son du bouton « Valider mon pari » | Plusieurs, tirés au hasard |
 | `extreme_gauche`, `gauche`, `ecolo`, `centre`, `droite`, `extreme_droite`, `autre` | Sons joués au choix d'un candidat de ce bord | Plusieurs, tirés au hasard |
 
@@ -142,7 +142,7 @@ Toutes les routes sont dans `main.pb.js`. Les routes joueur exigent un compte co
 | `POST /api/jeu/desabonnement` | Public : `{ jeton, type, abonner }`, lien de désabonnement d'un email, sans connexion |
 | `POST /api/jeu/duel` | Lancer un duel sur un pari |
 | `GET /api/jeu/classement` | Classement, évolution, duels, trophées |
-| `GET /api/jeu/medias` | Public : adresses de l'image d'accueil, de la musique, des sons « Valider » et des sons par bord |
+| `GET /api/jeu/medias` | Public : adresses de l'image d'accueil, des morceaux de musique (liste), des sons « Valider » et des sons par bord |
 | `POST admin/pari` | Créer ou modifier un pari. `prevenir: true` à la première publication : annonce par email (`annoncerPari`), réponse `annonces` = nombre de joueurs prévenus |
 | `POST admin/clore` | Clôture anticipée, à maintenant ou à une date passée |
 | `POST admin/calendrier` | `{ dates, estimees }` : enregistre le calendrier ; `{ defaut: true }` : revient aux dates par défaut. Ne modifie aucun pari |
@@ -271,7 +271,7 @@ Un seul fichier, découpé en sections commentées : outils, volumes et sons, na
 - Fausses pubs : `GET /api/jeu/etat` envoie les pubs que le joueur peut voir selon sa préférence. Une seule par page joueur, tirée au hasard, conservée tant que la route ne change pas (`pubDeLaPage`, `placerPub`), affichée par `cartePub` façon régie publicitaire. La raison « Pourquoi je vois cette pub ? » (`raisonPub`) est tirée des données du joueur, à partir de 3 pronostics. La bulle s'ouvre d'elle-même au plus une fois tous les 3,5 jours (date dans `localStorage`, clé `flop-pub-bulle-<id>`) et une page sur trois. Aucune pub dans l'administration.
 - Messages : `notifier(message, erreur, { succes, duree })` affiche le bandeau en haut de l'écran ; `boiteDialogue({ titre, html, boutons, lire })` affiche une boîte de dialogue et renvoie le bouton choisi. `confirmer(message, { titre, ok, annuler, danger })` et `saisirTexte(message, opts)` remplacent `confirm()` et `prompt()` du navigateur, qui ne sont plus utilisés : le message se met en forme tout seul (paragraphes séparés par une ligne vide, lignes « - » en liste).
 - Médias : au démarrage, `chargerSons` lit `GET /api/jeu/medias` et remplit l'objet `Banque` (image d'accueil, musique, sons « Valider », sons par bord). L'image d'accueil est ajoutée sur place dès réception (`majAffiche`). Après un changement dans l'onglet Médias, `Banque` est rechargé et la musique en cours est remplacée.
-- Sons : bruitages générés par Web Audio quand aucun fichier n'est disponible ; fichier du bord du candidat au choix d'un candidat ; fichier « Valider » à la validation ; musique en boucle. Les volumes de la musique et des bruitages sont réglés par chaque joueur et mémorisés dans le navigateur.
+- Sons : bruitages générés par Web Audio quand aucun fichier n'est disponible ; fichier du bord du candidat au choix d'un candidat ; fichier « Valider » à la validation ; musique (`Musique`) : un seul morceau en boucle, plusieurs en lecture aléatoire, tirés dans un ordre mélangé, sans répéter le dernier au remélange ; le premier morceau évite celui qui a ouvert la visite précédente (`localStorage`, clé `flop-musique-debut`). Les volumes de la musique et des bruitages sont réglés par chaque joueur et mémorisés dans le navigateur.
 
 ## 10. Valeurs à garder identiques des deux côtés
 

@@ -411,7 +411,7 @@ Dans l'onglet **Médias**, chaque emplacement a ses fichiers, avec un lecteur po
 | Emplacement | Fichiers | Usage |
 |---|---|---|
 | Image d'accueil | Une image, remplacée par la suivante | En haut de l'accueil et de la page de connexion |
-| Musique de fond | Un son, remplacé par le suivant | En boucle, à faible volume par défaut, à partir du premier clic |
+| Musique de fond | Un ou plusieurs sons, qui s'ajoutent | Un seul : en boucle. Plusieurs : lecture aléatoire, jamais deux fois de suite le même, et pas le même morceau qu'à la visite précédente pour commencer. À faible volume par défaut, à partir du premier clic. Pour changer un morceau : le supprimer, puis ajouter le nouveau |
 | Son « Valider mon pari » | Plusieurs, tirés au hasard | À chaque validation d'un pari. Sans fichier : le bruit de tampon |
 | Un emplacement par bord politique | Plusieurs, tirés au hasard | Quand un joueur choisit un candidat de ce bord. Sans fichier, ou candidat sans bord : le petit « pop » |
 

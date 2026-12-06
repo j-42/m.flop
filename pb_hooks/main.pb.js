@@ -952,7 +952,8 @@ routerAdd("GET", "/api/jeu/medias", (e) => {
   const urls = (k) => (m[k] || []).map((x) => x.url);
   const bords = {};
   lib.BORDS.forEach((b) => { bords[b] = urls(b); });
-  return e.json(200, { affiche: urls("affiche")[0] || null, musique: urls("musique")[0] || null, valider: urls("valider"), bords: bords });
+  // musique : la liste des morceaux (un seul : en boucle ; plusieurs : lecture aléatoire, voir app.js).
+  return e.json(200, { affiche: urls("affiche")[0] || null, musique: urls("musique"), valider: urls("valider"), bords: bords });
 });
 
 routerAdd("GET", "/api/jeu/admin/medias", (e) => {
@@ -962,7 +963,7 @@ routerAdd("GET", "/api/jeu/admin/medias", (e) => {
 }, $apis.requireAuth("users"));
 
 // Ajout de fichiers : formulaire multipart, champs « cle » et « fichiers ».
-// Image d'accueil et musique : le nouveau fichier remplace l'ancien.
+// Image d'accueil : le nouveau fichier remplace l'ancien. Autres emplacements : les fichiers s'ajoutent.
 routerAdd("POST", "/api/jeu/admin/media-ajouter", (e) => {
   const lib = require(`${__hooks}/jeu_lib.js`);
   lib.exigerAdmin(e);
