@@ -491,7 +491,7 @@
       if (!liste.length) return;
       if (!v) { if (audio) audio.pause(); return; }
       if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
-      if (!audio) lancer();
+      if (!audio) { lancer(); majBoutonSon(); }
       // Un morceau ajouté ou retiré : en boucle seulement s'il n'en reste qu'un.
       audio.loop = liste.length === 1;
       // Courbe douce : les petits réglages restent discrets.
@@ -501,8 +501,21 @@
         if (lecture) lecture.catch(() => {});
       }
     }
-    return { appliquer: appliquer };
+    // Bouton « Morceau suivant » du panneau de son : le morceau en cours s'arrête, le suivant de la liste démarre.
+    function suivante() {
+      if (Banque.musique.length < 2 || !Volumes.musique) return;
+      if (audio) { audio.pause(); audio = null; }
+      appliquer();
+    }
+    function enCours() { return audio ? audio.dataset.src : ""; }
+    return { appliquer: appliquer, suivante: suivante, enCours: enCours };
   })();
+  // Nom lisible d'un morceau : le nom du fichier, sans le suffixe ajouté par PocketBase ni l'extension.
+  function nomMorceau(url) {
+    let n = String(url || "").split("/").pop();
+    try { n = decodeURIComponent(n); } catch (err) { /* nom tel quel */ }
+    return n.replace(/_[a-z0-9]{10}(\.[a-z0-9]+)$/i, "$1").replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ");
+  }
 
   async function chargerSons() {
     try {
@@ -1943,7 +1956,7 @@
       '<section id="r-grades"><h2>Les grades</h2>' +
       "<p>Tes points te font monter en grade dans ta carrière politique. À chaque nouveau grade, une promotion t’attend à ta prochaine visite.</p>" +
       '<div class="defile"><table class="table-joueurs"><tbody>' + JEU.grades.map((g) => "<tr><td>" + esc(g[2]) + " <strong>" + esc(g[0]) + '</strong></td><td class="num">' + nb(g[1]) + " points</td></tr>").join("") + "</tbody></table></div>" +
-      "<p>Le site fait des bruitages : un son quand tu choisis un candidat, selon son bord politique, un autre quand tu valides, une fanfare quand tu gagnes. Il peut aussi jouer une musique de fond. Le bouton en forme de haut-parleur, en haut de l’écran, règle le volume de la musique et celui des bruitages ; à zéro, ils sont coupés. Tes réglages sont gardés dans ton navigateur.</p></section>" +
+      "<p>Le site fait des bruitages : un son quand tu choisis un candidat, selon son bord politique, un autre quand tu valides, une fanfare quand tu gagnes. Il peut aussi jouer une musique de fond. Le bouton en forme de haut-parleur, en haut de l’écran, règle le volume de la musique et celui des bruitages ; à zéro, ils sont coupés. Quand il y a plusieurs musiques, il affiche aussi le morceau en cours et un bouton « Morceau suivant ». Tes réglages sont gardés dans ton navigateur.</p></section>" +
       '<section id="r-trophees"><h2>Les trophées</h2><p>Remis après le second tour. Avant, le classement des trophées est provisoire. Les ex æquo reçoivent tous le trophée.</p>' +
       '<div class="defile"><table class="table-joueurs"><tbody>' + trophees.map((t) => "<tr><td><strong>" + esc(t[0]) + "</strong></td><td>" + esc(t[1]) + "</td></tr>").join("") + "</tbody></table></div></section>" +
 
@@ -4574,6 +4587,12 @@
     document.getElementById("valeur-musique").textContent = Banque.musique.length ? (Volumes.musique ? Volumes.musique + " %" : "coupée") : "aucune";
     document.getElementById("valeur-bruitages").textContent = Volumes.bruitages ? Volumes.bruitages + " %" : "coupés";
     curseurMusique.disabled = !Banque.musique.length;
+    // Plusieurs morceaux : le titre en cours et le bouton « Morceau suivant ».
+    const plusieurs = Banque.musique.length > 1;
+    document.getElementById("musique-suivante-zone").hidden = !plusieurs;
+    const enCours = Musique.enCours();
+    document.getElementById("musique-titre").textContent = enCours && Volumes.musique ? "En cours : " + nomMorceau(enCours) : "";
+    document.getElementById("musique-suivante").disabled = !plusieurs || !Volumes.musique;
   }
   function fermerPanneauSon() {
     if (panneauSon.hidden) return;
@@ -4590,6 +4609,7 @@
     Musique.appliquer();
     majBoutonSon();
   });
+  document.getElementById("musique-suivante").addEventListener("click", () => Musique.suivante());
   curseurBruitages.addEventListener("input", () => {
     Volumes.regler("bruitages", curseurBruitages.value);
     majBoutonSon();

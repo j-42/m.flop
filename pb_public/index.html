@@ -52,6 +52,10 @@
       <div class="reglage-son" id="reglage-son" role="group" aria-label="Volumes" hidden>
         <label class="reglage-volume"><span>Musique <output id="valeur-musique"></output></span>
           <input type="range" id="volume-musique" min="0" max="100" step="5" aria-label="Volume de la musique"></label>
+        <div class="musique-suivante" id="musique-suivante-zone" hidden>
+          <span class="musique-titre" id="musique-titre" aria-live="polite"></span>
+          <button type="button" class="bouton bouton-petit bouton-clair" id="musique-suivante">Morceau suivant</button>
+        </div>
         <label class="reglage-volume"><span>Bruitages <output id="valeur-bruitages"></output></span>
           <input type="range" id="volume-bruitages" min="0" max="100" step="5" aria-label="Volume des bruitages"></label>
         <p>À zéro, c’est coupé. Réglages gardés dans ce navigateur.</p>

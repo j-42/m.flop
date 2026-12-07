@@ -1517,3 +1517,9 @@ th[aria-sort="ascending"] .tri, th[aria-sort="descending"] .tri { color: var(--e
 /* Admin, onglet Emails : quatre compteurs. */
 .grille-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 520px) { .grille-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Panneau de son : morceau en cours et bouton « Morceau suivant ». */
+.musique-suivante { display: grid; gap: .375rem; justify-items: start; margin: -.25rem 0 .875rem; }
+.musique-suivante[hidden] { display: none; }
+.musique-titre { font-size: .8125rem; color: var(--ardoise); overflow-wrap: anywhere; }
+.musique-titre:empty { display: none; }
