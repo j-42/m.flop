@@ -24,7 +24,7 @@ Le tableau de bord `/_/` montre tous les pronos, y compris ceux des paris encore
 | Médias | Image d'accueil, musique de fond, son « Valider mon pari » et sons des bords politiques |
 | Emails | La file des emails aux joueurs : en attente, envoyés, en échec, annulés ; le prochain récapitulatif ; les abonnés. Boutons **Préparer le récapitulatif maintenant** et **Relancer les emails en échec** |
 | Invitations | Les codes d'invitation, à usage unique ou de groupe |
-| Joueurs | La liste des joueurs, leur guilde et leur rôle |
+| Joueurs | La liste des joueurs, triable par colonne : guilde, email, nombre de paris, date du dernier pari, points, « Compte pour sa guilde », rôle |
 | Guide | Ce guide |
 
 ## Où est administré quoi
@@ -358,6 +358,8 @@ Les points totaux font monter chaque joueur en grade : Militant de base (0), Col
 ### Guildes
 
 La carte **Nouvelle guilde**, en haut de l'onglet **Guildes**, crée une guilde avec un nom et une couleur. Le nom doit être unique. Chaque guilde a un bouton **Supprimer la guilde**, tant qu'il en reste au moins une autre. Si des joueurs en font partie, une fenêtre demande quelle guilde les accueille : leurs points, leurs paris et leurs duels sont gardés. Les pubs de la guilde supprimée sont supprimées avec elle. Le changement de guilde d'un seul joueur se fait dans l'onglet **Joueurs**.
+
+Le classement des guildes se fait sur la moyenne des points de leurs membres. Un joueur inactif fait baisser cette moyenne : dans l'onglet **Joueurs**, décoche sa case « Compte pour sa guilde ». Ses points ne comptent plus dans le total ni dans la moyenne de sa guilde ; il reste dans le classement général et peut toujours jouer. Le classement des guildes affiche « (plus N hors calcul) » à côté du nombre de membres. Recoche la case pour le compter de nouveau : tout est recalculé à l'affichage. Les colonnes « Paris » et « Dernier pari » aident à repérer les inactifs.
 
 ### Pubs
 

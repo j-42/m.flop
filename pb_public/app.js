@@ -656,7 +656,8 @@
     nav.hidden = !connecte;
     majNav(hash);
     if (hash !== S.derniereRoute) window.scrollTo(0, 0);
-    app.classList.toggle("large", /^#\/admin(\/(paris|candidats|joueurs|invitations|guildes|emails))?$/.test(hash));
+    // Les onglets de l'administration en pleine largeur ; l'éditeur de pari et la page Résultat restent étroits.
+    app.classList.toggle("large", /^#\/admin(\/[a-z]+)?$/.test(hash));
     S.derniereRoute = hash;
     S.jetonRoute++;
     let m;
@@ -778,7 +779,7 @@
     const aFaire = groupes.ouvert.filter((p) => !p.monProno && p.type !== "vote");
     const nbPronos = e.paris.filter((p) => p.monProno).length;
 
-    let html = enteteAccueil() + carteJoueur(e, cl, moiCl) + blocProchain(groupes.ouvert);
+    let html = enteteAccueil() + carteJoueur(e, cl, moiCl) + blocProchain(groupes.ouvert) + blocAJour(groupes.ouvert);
 
     if (!nbPronos) {
       html += '<div class="message message-info">Première visite ? <a href="#/regles">Les règles</a> expliquent comment les points sont calculés, et <a href="#/calendrier">le calendrier</a> montre quand chaque pari ouvre.</div>';
@@ -975,6 +976,15 @@
       '<a class="points-flop" href="#/classement"><span id="mes-points">' + nb(points) + "</span><small>" +
       (moiCl ? (points > 1 ? "points" : "point") + ", " + moiCl.rang + (moiCl.rang === 1 ? "er" : "e") + " sur " + cl.joueurs.length : "points") + "</small></a>" +
       "</section>";
+  }
+
+  // « Tu es à jour » : tous les paris ouverts ont une réponse. « Mon vote » (facultatif) et les paris à venir ne comptent pas.
+  function blocAJour(ouverts) {
+    const aJouer = ouverts.filter((p) => p.type !== "vote");
+    if (!aJouer.length || aJouer.some((p) => !p.monProno)) return "";
+    return '<p class="a-jour" role="status">✓ Tu es à jour : ' + (aJouer.length > 1
+      ? "tu as répondu aux " + aJouer.length + " paris ouverts. Tu peux modifier tes réponses jusqu’à leur clôture."
+      : "tu as répondu au pari ouvert. Tu peux modifier ta réponse jusqu’à sa clôture.") + "</p>";
   }
 
   function blocProchain(ouverts) {
@@ -1685,9 +1695,9 @@
 
   function vueGuildes(cl) {
     const max = Math.max(1, Math.max.apply(null, cl.guildes.map((g) => g.moyenne)));
-    return '<p class="discret petit">Classement sur la moyenne des points des membres : une petite guilde a autant de chances qu’une grande.</p><ol class="rangs">' +
+    return '<p class="discret petit">Classement sur la moyenne des points des membres : une petite guilde a autant de chances qu’une grande. Un joueur que l’admin a mis hors calcul ne compte pas dans la moyenne.</p><ol class="rangs">' +
       cl.guildes.map((g) =>
-        '<li class="rang' + (S.etat && g.id === S.etat.moi.guilde ? " moi" : "") + '"><span class="rang-num">' + g.rang + '</span><span class="rang-nom"><strong>' + esc(g.nom) + '</strong><span class="guilde">' + pluriel(g.membres, "membre") + ", " + pluriel(g.total, "point") + " au total</span>" +
+        '<li class="rang' + (S.etat && g.id === S.etat.moi.guilde ? " moi" : "") + '"><span class="rang-num">' + g.rang + '</span><span class="rang-nom"><strong>' + esc(g.nom) + '</strong><span class="guilde">' + pluriel(g.membres, "membre") + (g.horsCalcul ? " (plus " + nb(g.horsCalcul) + " hors calcul)" : "") + ", " + pluriel(g.total, "point") + " au total</span>" +
         '<span class="rang-piste" style="--c:' + esc(g.couleur) + '"><span style="width:' + Math.round((g.moyenne / max) * 100) + '%"></span></span></span>' +
         '<span class="rang-points"><b>' + nb(g.moyenne) + "</b><small>de moyenne</small></span></li>"
       ).join("") + "</ol>";
@@ -1951,7 +1961,7 @@
       "<p>Sur un pari ouvert, tu peux défier un autre joueur. Tu ne lances qu’un seul duel par pari, mais les autres peuvent te défier autant qu’ils veulent. Une fois le résultat connu, celui de vous deux qui a marqué le plus de points sur ce pari gagne le duel et " + gainDuel() + " points de bonus. " + (perteDuel() ? "Le perdant perd " + perteDuel() + " points." : "Le perdant ne perd rien.") + " À points égaux, c’est un match nul, sans bonus ni perte. Si l’un de vous deux n’a pas parié, le duel est annulé et ne compte pour personne. Les duels gagnés comptent aussi pour le trophée du Duelliste.</p></section>" +
 
       '<section id="r-guildes"><h2>Les guildes</h2>' +
-      "<p>À l’inscription, chaque joueur choisit sa guilde. Ensuite, seul l’admin du jeu peut la changer. Le classement des guildes se fait sur la moyenne des points de leurs membres : une petite guilde a autant de chances qu’une grande. Le classement général reste individuel.</p></section>" +
+      "<p>À l’inscription, chaque joueur choisit sa guilde. Ensuite, seul l’admin du jeu peut la changer. Le classement des guildes se fait sur la moyenne des points de leurs membres : une petite guilde a autant de chances qu’une grande. L’admin peut mettre hors calcul un joueur inactif : ses points ne comptent plus dans la moyenne de sa guilde. Le classement général reste individuel.</p></section>" +
 
       '<section id="r-grades"><h2>Les grades</h2>' +
       "<p>Tes points te font monter en grade dans ta carrière politique. À chaque nouveau grade, une promotion t’attend à ta prochaine visite.</p>" +
@@ -2057,7 +2067,7 @@
     const onglets = [["paris", "Paris"], ["calendrier", "Calendrier"], ["candidats", "Candidats"], ["guildes", "Guildes"], ["medias", "Médias"], ["emails", "Emails"], ["invitations", "Invitations"], ["joueurs", "Joueurs"], ["guide", "Guide"]];
 
     let html = '<a class="retour" href="#/profil">' + ICONES.retour + "Profil</a><h1>Administration</h1>" +
-      '<nav class="onglets" aria-label="Administration">' + onglets.map((o) => '<a href="#/admin/' + o[0] + '"' + (o[0] === onglet ? ' aria-current="page"' : "") + ">" + o[1] + "</a>").join("") + "</nav>";
+      '<nav class="onglets onglets-admin" aria-label="Administration">' + onglets.map((o) => '<a href="#/admin/' + o[0] + '"' + (o[0] === onglet ? ' aria-current="page"' : "") + ">" + o[1] + "</a>").join("") + "</nav>";
     // L'onglet choisi s'affiche tout de suite, avant la réponse du serveur.
     if ((onglet === "candidats" && !S.tableauFrais) || onglet === "invitations" || onglet === "joueurs" || onglet === "guildes" || onglet === "medias" || onglet === "emails" || onglet === "guide") rendre(html + '<p class="chargement">Chargement…</p>');
     let corps;
@@ -3266,6 +3276,21 @@
     vueAdmin("calendrier");
   }
 
+  // ---------- Joueurs comptés ou non dans la moyenne de leur guilde ----------
+  async function horsGuilde(el) {
+    const hors = !el.checked;
+    try {
+      await api("/api/jeu/admin/hors-guilde", { method: "POST", body: { id: el.dataset.horsGuilde, hors: hors } });
+      S.classement = null;
+      invalider();
+      notifier(hors ? "Joueur hors calcul : ses points ne comptent plus pour sa guilde." : "Joueur de nouveau compté dans sa guilde.", false, { succes: true });
+      vueAdmin("joueurs");
+    } catch (err) {
+      el.checked = !el.checked;
+      throw err;
+    }
+  }
+
   // ---------- Emails aux joueurs ----------
   async function preferenceMail(el) {
     const k = el.dataset.prefMail;
@@ -3318,7 +3343,7 @@
         (liste.length
           ? (image
             ? '<div class="galerie-pubs">' + liste.map((f) => '<figure><img src="' + esc(f.url) + '" alt="" loading="lazy"><figcaption><button type="button" class="bouton-lien" data-action="media-supprimer" data-fichier="' + esc(f.fichier) + '">Supprimer</button></figcaption></figure>').join("") + "</div>"
-            : '<ul class="liste-medias">' + liste.map((f) => '<li><span class="petit">' + esc(nom(f)) + '</span><audio controls preload="none" src="' + esc(f.url) + '"></audio>' +
+            : '<ul class="liste-medias">' + liste.map((f) => '<li><span class="petit nom-media" title="' + esc(nom(f)) + '">' + esc(nom(f)) + '</span><audio controls preload="none" src="' + esc(f.url) + '"></audio>' +
               '<button type="button" class="bouton-lien" data-action="media-supprimer" data-fichier="' + esc(f.fichier) + '">Supprimer</button></li>').join("") + "</ul>")
           : '<p class="petit">Aucun fichier.</p>') +
         '<div class="ligne"><input type="file" accept="' + (image ? IMAGES : SONS) + '"' + (unique ? "" : " multiple") + ' data-media-fichiers aria-label="Fichiers à ajouter : ' + esc(titre) + '">' +
@@ -3409,14 +3434,46 @@
         : '<div class="vide"><p>Aucun code pour l’instant.</p></div>');
   }
 
+  // Tri de la liste des joueurs par colonne : un clic sur un en-tête trie, un second inverse.
+  const TRIS_JOUEURS = {
+    pseudo: (j) => norm(j.pseudo),
+    guilde: (j, noms) => norm(noms[j.guilde] || ""),
+    email: (j) => norm(j.email),
+    paris: (j) => j.nbParis,
+    dernier: (j) => dms(j.dernierPari),
+    points: (j, noms, pts) => pts[j.id] || 0,
+    compte: (j) => (j.horsGuilde ? 1 : 0),
+    role: (j) => (j.role === "admin" ? 0 : 1),
+  };
   async function adminJoueurs(e) {
-    const res = await api("/api/jeu/admin/joueurs");
+    const res = await Promise.all([api("/api/jeu/admin/joueurs"), chargerClassement().catch(() => null)]);
+    const joueurs = res[0].joueurs;
+    const pts = {};
+    if (res[1]) res[1].joueurs.forEach((j) => { pts[j.id] = j.points; });
+    const noms = {};
+    e.guildes.forEach((g) => { noms[g.id] = g.nom; });
+    const tri = S.triJoueurs || { col: "pseudo", sens: 1 };
+    const cle = TRIS_JOUEURS[tri.col] || TRIS_JOUEURS.pseudo;
+    joueurs.sort((a, b) => {
+      const x = cle(a, noms, pts);
+      const y = cle(b, noms, pts);
+      return (x < y ? -1 : x > y ? 1 : 0) * tri.sens || norm(a.pseudo).localeCompare(norm(b.pseudo));
+    });
+    const enTete = (col, libelle, classe) => '<th' + (classe ? ' class="' + classe + '"' : "") + ' aria-sort="' + (tri.col === col ? (tri.sens > 0 ? "ascending" : "descending") : "none") + '">' +
+      '<button type="button" class="tri" data-action="tri-joueurs" data-col="' + col + '">' + libelle + '<span aria-hidden="true">' + (tri.col === col ? (tri.sens > 0 ? " ▲" : " ▼") : " ↕") + "</span></button></th>";
+    const hors = joueurs.filter((j) => j.horsGuilde).length;
     return '<p class="discret">Changer la guilde d’un joueur déplace tous ses points vers sa nouvelle guilde. Pour réinitialiser un mot de passe ou supprimer un compte, passe par le tableau de bord PocketBase, collection users (voir le README du projet).</p>' +
-      '<div class="defile"><table class="admin-table"><thead><tr><th>Joueur</th><th>Guilde</th><th>Email</th><th>Paris</th><th>Rôle</th></tr></thead><tbody>' +
-      res.joueurs.map((j) =>
-        "<tr><td><strong>" + esc(j.pseudo) + "</strong></td>" +
+      '<p class="discret petit">Colonne « Compte pour sa guilde » : décoche-la pour un joueur inactif. Ses points ne comptent plus dans la moyenne de sa guilde ; il reste dans le classement général et peut toujours jouer. Recoche-la pour le compter de nouveau.' +
+      (hors ? " " + pluriel(hors, "joueur est hors calcul", "joueurs sont hors calcul") + "." : "") + "</p>" +
+      '<div class="defile"><table class="admin-table"><thead><tr>' + enTete("pseudo", "Joueur") + enTete("guilde", "Guilde") + enTete("email", "Email") +
+      enTete("paris", "Paris", "num") + enTete("dernier", "Dernier pari") + enTete("points", "Points", "num") + enTete("compte", "Compte pour sa guilde") + enTete("role", "Rôle") + "</tr></thead><tbody>" +
+      joueurs.map((j) =>
+        "<tr" + (j.horsGuilde ? ' class="hors-guilde"' : "") + "><td><strong>" + esc(j.pseudo) + "</strong></td>" +
         '<td><select data-guilde-joueur="' + esc(j.id) + '" aria-label="Guilde de ' + esc(j.pseudo) + '">' + e.guildes.map((g) => '<option value="' + esc(g.id) + '"' + (g.id === j.guilde ? " selected" : "") + ">" + esc(g.nom) + "</option>").join("") + "</select></td>" +
-        "<td>" + esc(j.email) + '</td><td class="chiffre">' + j.nbParis + "</td>" +
+        "<td>" + esc(j.email) + '</td><td class="num">' + j.nbParis + "</td>" +
+        '<td class="date">' + (j.dernierPari ? esc(court(dms(j.dernierPari))) : '<span class="discret">aucun</span>') + "</td>" +
+        '<td class="num">' + (pts[j.id] !== undefined ? nb(pts[j.id]) : "") + "</td>" +
+        '<td><label class="case" style="margin:0"><input type="checkbox" data-hors-guilde="' + esc(j.id) + '"' + (j.horsGuilde ? "" : " checked") + "> " + (j.horsGuilde ? "Non" : "Oui") + "</label></td>" +
         "<td>" + (j.id === e.moi.id ? "Admin (toi)" :
           '<button type="button" class="bouton bouton-petit bouton-clair" data-action="role" data-id="' + esc(j.id) + '" data-role="' + (j.role === "admin" ? "joueur" : "admin") + '">' + (j.role === "admin" ? "Retirer l’admin" : "Rendre admin") + "</button>") + "</td></tr>"
       ).join("") + "</tbody></table></div>";
@@ -3859,6 +3916,12 @@
       } finally {
         el.disabled = false;
       }
+    },
+    "tri-joueurs": (el) => {
+      const col = el.dataset.col;
+      const t = S.triJoueurs || { col: "pseudo", sens: 1 };
+      S.triJoueurs = { col: col, sens: t.col === col ? -t.sens : 1 };
+      vueAdmin("joueurs");
     },
     "tri-paris": (el) => {
       const col = el.dataset.col;
@@ -4544,6 +4607,7 @@
     if (el.dataset && el.dataset.calEstimee && S.calEdit) S.calEdit.estimees[el.dataset.calEstimee] = el.checked;
     if (el.dataset && el.dataset.edPrevenir !== undefined && S.edition) S.edition.prevenir = el.checked;
     if (el.dataset && el.dataset.prefMail) preferenceMail(el);
+    if (el.dataset && el.dataset.horsGuilde) horsGuilde(el);
     if (el.closest && (el.closest(".tableau-candidats") || el.dataset.etape)) majControlesTableau();
   });
 

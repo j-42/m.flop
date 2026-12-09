@@ -169,6 +169,21 @@ def main():
     code, r = appel("POST", "/api/jeu/admin/calendrier", {"defaut": True}, ta)
     verifier("calendrier : retour aux dates par défaut", code == 200 and r["calendrier"]["parDefaut"] and r["calendrier"]["dates"] == dates, r)
 
+    # Joueur mis hors calcul de sa guilde : il ne compte plus dans la moyenne, il reste au classement général.
+    code, cl = appel("GET", "/api/jeu/classement", jeton=ta)
+    jt = next(j for j in cl["joueurs"] if j["pseudo"] == "Joueur test")
+    id_joueur, sa_guilde = jt["id"], jt["guilde"]
+    g0 = next(g for g in cl["guildes"] if g["id"] == sa_guilde)
+    code, r = appel("POST", "/api/jeu/admin/hors-guilde", {"id": id_joueur, "hors": True}, ta)
+    verifier("joueur mis hors calcul de sa guilde", code == 200 and r.get("horsGuilde") is True, r)
+    code, cl = appel("GET", "/api/jeu/classement", jeton=ta)
+    g1 = next(g for g in cl["guildes"] if g["id"] == sa_guilde)
+    verifier("hors calcul : un membre de moins, compté à part", g1["membres"] == g0["membres"] - 1 and g1["horsCalcul"] == 1, (g0, g1))
+    verifier("hors calcul : toujours au classement général", any(j["id"] == id_joueur for j in cl["joueurs"]), "")
+    code, r = appel("POST", "/api/jeu/admin/hors-guilde", {"id": id_joueur, "hors": False}, ta)
+    code, r = appel("POST", "/api/jeu/admin/hors-guilde", {"id": id_joueur, "hors": True}, tj)
+    verifier("hors calcul : réservé à l'admin", code in (401, 403), r)
+
     # Emails : préférences, annonce à la publication, récapitulatif, désabonnement.
     # L'envoi lui-même dépend du serveur SMTP réglé dans PocketBase : il n'est pas testé ici.
     code, e = appel("GET", "/api/jeu/etat", jeton=tj)

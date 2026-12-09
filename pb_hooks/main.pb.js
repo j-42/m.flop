@@ -706,8 +706,22 @@ routerAdd("GET", "/api/jeu/admin/joueurs", (e) => {
     role: u.getString("role") || "joueur",
     inscrit: lib.versISO(u.getString("created")),
     nbParis: pronos.filter((p) => p.joueur === u.id).length,
+    dernierPari: pronos.filter((p) => p.joueur === u.id).reduce((m, p) => (p.maj > m ? p.maj : m), ""),
+    horsGuilde: u.getBool("hors_guilde"),
   }));
   return e.json(200, { joueurs: liste });
+}, $apis.requireAuth("users"));
+
+// Joueur mis hors calcul de sa guilde, ou de nouveau compté : { id, hors: true | false }.
+routerAdd("POST", "/api/jeu/admin/hors-guilde", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const b = e.requestInfo().body || {};
+  const u = lib.trouver("users", "id = {:id}", { id: String(b.id || "") });
+  if (!u) throw new NotFoundError("Ce joueur n’existe pas.");
+  u.set("hors_guilde", b.hors === true);
+  $app.save(u);
+  return e.json(200, { ok: true, horsGuilde: u.getBool("hors_guilde") });
 }, $apis.requireAuth("users"));
 
 routerAdd("POST", "/api/jeu/admin/role", (e) => {

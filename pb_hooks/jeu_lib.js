@@ -132,6 +132,8 @@ function joueurDepuisRecord(rec) {
     pseudo: rec.getString("pseudo"),
     guilde: rec.getString("guilde"),
     role: rec.getString("role") || "joueur",
+    // Mis hors calcul par l'admin : ses points ne comptent pas dans la moyenne de sa guilde.
+    horsGuilde: rec.getBool("hors_guilde"),
   };
 }
 
@@ -1067,10 +1069,12 @@ function classementComplet(joueurs, guildes, paris, pronos, duels, regles) {
 
   const listeGuildes = guildes
     .map((g) => {
-      const membres = joueurs.filter((j) => j.guilde === g.id);
+      // Les joueurs mis hors calcul par l'admin ne comptent ni dans le total ni dans la moyenne.
+      const tous = joueurs.filter((j) => j.guilde === g.id);
+      const membres = tous.filter((j) => !j.horsGuilde);
       const total = membres.reduce((s, j) => s + totaux[j.id], 0);
       return {
-        id: g.id, nom: g.nom, couleur: g.couleur, membres: membres.length,
+        id: g.id, nom: g.nom, couleur: g.couleur, membres: membres.length, horsCalcul: tous.length - membres.length,
         total: total, moyenne: membres.length ? Math.round(total / membres.length) : 0,
       };
     })

@@ -58,7 +58,7 @@ Toutes les règles d'accès des collections sont fermées (`null`) : rien n'est 
 
 | Collection | Champs principaux | Notes |
 |---|---|---|
-| `users` (auth) | `pseudo` (unique, insensible à la casse), `guilde` (relation), `role` (`joueur` ou `admin`), `pubs_generales` (booléen), `sans_mail_recap`, `sans_mail_nouveaux` (booléens), `jeton_mails` (texte caché) | Le premier inscrit devient `admin`. `pubs_generales` faux (défaut) : pubs de sa guilde ; vrai : pubs de toutes les guildes. `sans_mail_…` faux (défaut) : abonné. `jeton_mails` : jeton des liens de désabonnement, créé au premier email |
+| `users` (auth) | `pseudo` (unique, insensible à la casse), `guilde` (relation), `role` (`joueur` ou `admin`), `pubs_generales` (booléen), `sans_mail_recap`, `sans_mail_nouveaux` (booléens), `jeton_mails` (texte caché), `hors_guilde` (booléen) | Le premier inscrit devient `admin`. `pubs_generales` faux (défaut) : pubs de sa guilde ; vrai : pubs de toutes les guildes. `sans_mail_…` faux (défaut) : abonné. `jeton_mails` : jeton des liens de désabonnement, créé au premier email. `hors_guilde` vrai : points exclus du total et de la moyenne de sa guilde (`classementComplet`, champ `horsCalcul` des guildes) |
 | `guildes` | `nom`, `couleur`, `ordre`, `pubs` (fichiers, 30 au plus, 5 Mo, PNG, JPEG, GIF, WebP), `pubs_infos` (JSON) | `pubs_infos` : réglages de chaque pub, par nom de fichier : `{ lien, adresse, bouton, texte }` ; adresse et bouton masqués par défaut (`infosPub`) |
 | `candidats` | `nom`, `parti`, `statut`, `donnees` (JSON) | Statuts : `pressenti`, `declare`, `officiel`, `non_retenu`, `retire` |
 | `paris` | `titre`, `description`, `type`, `phase`, `ouverture`, `cloture`, `coef`, `options` (JSON), `config` (JSON), `statut`, `resultat` (JSON), `resolu_le` | Statuts : `brouillon`, `publie`, `resolu` |
@@ -162,7 +162,8 @@ Toutes les routes sont dans `main.pb.js`. Les routes joueur exigent un compte co
 | `POST admin/guilde` | Changer la guilde d'un joueur |
 | `GET admin/medias`, `POST admin/media-ajouter` (multipart : `cle`, `fichiers`), `admin/media-supprimer` | Médias, par emplacement |
 | `GET admin/invitations`, `POST admin/invitation`, `admin/invitation-supprimer` | Codes d'invitation |
-| `GET admin/joueurs`, `POST admin/role` | Liste des joueurs, rôle admin |
+| `GET admin/joueurs`, `POST admin/role` | Liste des joueurs (avec nombre de paris, date du dernier pari, `horsGuilde`), rôle admin |
+| `POST admin/hors-guilde` | `{ id, hors }` : joueur exclu, ou de nouveau compté, dans la moyenne de sa guilde |
 | `GET admin/mails`, `POST admin/mails-recap`, `admin/mails-relancer` | File des emails : compteurs, derniers emails, prochain récapitulatif ; récapitulatif préparé tout de suite ; emails en échec remis en attente |
 
 Les chemins `admin/…` sont sous `/api/jeu/admin/`.

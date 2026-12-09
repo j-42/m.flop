@@ -1380,9 +1380,14 @@ input[type="color"] { width: 3.5rem; height: 2.75rem; padding: .125rem; border: 
 .carte-media h3 { margin-top: 0; }
 .carte-media + h2 { margin-top: 2rem; }
 .liste-medias { list-style: none; padding: 0; margin: .75rem 0; display: grid; gap: .5rem; }
-.liste-medias li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
-.liste-medias li span { min-width: 10rem; overflow-wrap: anywhere; }
-.liste-medias audio { height: 2.25rem; max-width: 100%; }
+/* Une ligne par fichier : nom coupé avec « … » (nom complet au survol), lecteur, bouton Supprimer. */
+.liste-medias li { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto; align-items: center; gap: .5rem 1rem; }
+.liste-medias .nom-media { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.liste-medias audio { height: 2.25rem; width: 100%; min-width: 0; }
+@media (max-width: 520px) {
+  .liste-medias li { grid-template-columns: minmax(0, 1fr) auto; }
+  .liste-medias audio { grid-column: 1 / -1; grid-row: 2; }
+}
 
 /* ---------- Pubs : codes d'une vraie régie publicitaire ---------- */
 .pub {
@@ -1523,3 +1528,14 @@ th[aria-sort="ascending"] .tri, th[aria-sort="descending"] .tri { color: var(--e
 .musique-suivante[hidden] { display: none; }
 .musique-titre { font-size: .8125rem; color: var(--ardoise); overflow-wrap: anywhere; }
 .musique-titre:empty { display: none; }
+
+/* Onglets de l'administration : sur plusieurs lignes plutôt que coupés. */
+.onglets-admin { flex-wrap: wrap; overflow: visible; border-radius: 1.5rem; }
+.onglets-admin a { flex: 0 1 auto; }
+@media (max-width: 520px) { .onglets-admin a { padding: .5rem .625rem; } }
+
+/* Admin, liste des joueurs : joueur hors calcul de sa guilde. */
+.admin-table tr.hors-guilde td { color: var(--ardoise); }
+
+/* Accueil : tous les paris ouverts ont une réponse. */
+.a-jour { margin: -.75rem 0 1.5rem; padding: .625rem 1rem; border: 2px solid var(--vert); border-radius: var(--rayon); background: var(--vert-fond); color: var(--vert); font-weight: 700; font-size: .9375rem; }
