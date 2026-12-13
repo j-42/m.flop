@@ -213,6 +213,18 @@ def main():
     code, e = appel("GET", "/api/jeu/etat", jeton=tj)
     pp = next((x for x in e.get("paris", []) if x["id"] == pe), {})
     verifier("historique du joueur dans l'état, sans prono retenu", [y["statut"] for y in pp.get("monHistorique", [])] == ["apres"] and not pp.get("monProno"), pp.get("monHistorique"))
+    # Clôture repoussée après les réponses tardives : elles comptent de nouveau, comme l'indique le journal ;
+    # puis ramenée à sa date : elles sont de nouveau écartées.
+    time.sleep(3)
+    corps = dict(entarte, id=pe, forcer=True, options=pp.get("options") or [], cloture=iso(datetime.now(timezone.utc) - timedelta(seconds=1)))
+    code, r = appel("POST", "/api/jeu/admin/pari", corps, ta)
+    code, e = appel("GET", "/api/jeu/etat", jeton=tj)
+    pp2 = next((x for x in e.get("paris", []) if x["id"] == pe), {})
+    verifier("clôture repoussée : réponse tardive rétablie", code == 200 and (pp2.get("monProno") or {}).get("reponse", {}).get("option") == o2 and [y["statut"] for y in pp2.get("monHistorique", [])] == ["compte"], (code, r.get("message"), pp2.get("monProno"), pp2.get("monHistorique")))
+    code, r = appel("POST", "/api/jeu/admin/pari", dict(corps, cloture=date_clo), ta)
+    code, e = appel("GET", "/api/jeu/etat", jeton=tj)
+    pp2 = next((x for x in e.get("paris", []) if x["id"] == pe), {})
+    verifier("clôture ramenée : réponse tardive de nouveau écartée", code == 200 and not pp2.get("monProno") and [y["statut"] for y in pp2.get("monHistorique", [])] == ["apres"], (code, r.get("message"), pp2.get("monProno")))
     code, r = appel("POST", "/api/jeu/admin/relancer", {"pari": pe}, ta)
     verifier("relance refusée avant le résultat", code == 400, r)
     code, r = appel("POST", "/api/jeu/admin/resoudre", {"pari": pe, "resultat": {"option": o2}}, ta)

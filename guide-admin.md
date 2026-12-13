@@ -218,6 +218,8 @@ Chaque réponse d'un joueur est enregistrée avec sa date dans l'historique. Qua
 
 Ainsi, personne ne profite de la nouvelle. Une clôture ne peut pas être fixée dans le futur depuis ces boutons : pour repousser ou avancer une clôture future, modifie simplement la date du pari.
 
+La règle vaut dans les deux sens. Si tu repousses ensuite la date de clôture d'un pari clos, dans le formulaire du pari, les réponses données avant la nouvelle date comptent de nouveau : chaque joueur retrouve sa dernière réponse donnée au plus tard à cette date, et les points sont recalculés. Une réponse donnée après un événement (une triche) ne doit donc pas tomber avant la nouvelle date : fixe la clôture à l'heure réelle de l'événement. Le journal des réponses montre l'effet de la date choisie.
+
 ### Le journal des réponses
 
 La page **Résultat** d'un pari publié affiche, en bas, le **Journal des réponses** : pour chaque joueur, toutes ses réponses avec leur date et leur statut.

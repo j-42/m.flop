@@ -336,9 +336,10 @@ routerAdd("POST", "/api/jeu/admin/pari", (e) => {
   ["titre", "description", "type", "phase", "ouverture", "cloture", "coef", "options", "config", "statut"].forEach((k) => rec.set(k, d[k]));
   $app.runInTransaction((tx) => {
     tx.save(rec);
-    // Clôture avancée dans le passé : les réponses données après la nouvelle clôture ne comptent pas.
+    // Clôture déplacée sur un pari déjà clos (avant ou après) : chaque joueur garde sa dernière réponse donnée
+    // au plus tard à la nouvelle clôture, comme l'indique le journal des réponses.
     const nouvelle = lib.dateMs(d.cloture);
-    if (ancienneCloture && nouvelle < ancienneCloture && nouvelle <= Date.now()) lib.rembobiner(tx, rec);
+    if (ancienneCloture && nouvelle !== ancienneCloture && Math.min(nouvelle, ancienneCloture) <= Date.now()) lib.rembobiner(tx, rec);
     if (d.statut === "resolu") lib.recalculerPoints(tx, rec);
   });
   // Un pari relié déjà clos est résolu tout de suite si le tableau contient son résultat.

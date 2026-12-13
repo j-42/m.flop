@@ -2348,21 +2348,52 @@ function ajouterHistorique(app, joueur, pari, reponse, le) {
 
 // Après une clôture fixée dans le passé : chaque joueur retrouve la dernière réponse qu'il avait donnée
 // avant la clôture. Un pari posé pour la première fois après la clôture est supprimé.
+// Aligne les pronos d'un pari sur l'historique, au regard de sa clôture actuelle : pour chaque joueur, la
+// dernière réponse donnée au plus tard à la clôture (règle du journal des réponses, journalReponses).
+// - clôture avancée : une réponse donnée après est remplacée par la précédente, ou le prono est supprimé ;
+// - clôture repoussée : une réponse écartée auparavant, désormais antérieure à la clôture, est rétablie.
+// Un prono sans aucune entrée d'historique n'est pas touché, sauf s'il est postérieur à la clôture (supprimé).
+// Renvoie le nombre de pronos changés. Les points sont recalculés ensuite par l'appelant (recalculerPoints, synchroniserParis).
 function rembobiner(app, pariRec) {
   const cloture = dateMs(pariRec.getString("cloture"));
+  const pronos = {};
+  app.findRecordsByFilter("pronos", "pari = {:p}", "", 0, 0, { p: pariRec.id }).forEach((r) => { pronos[r.getString("joueur")] = r; });
+  const histo = {};
+  app.findRecordsByFilter("historique", "pari = {:p}", "le", 0, 0, { p: pariRec.id }).forEach((h) => {
+    const j = h.getString("joueur");
+    (histo[j] = histo[j] || []).push(h);
+  });
   let n = 0;
-  app.findRecordsByFilter("pronos", "pari = {:p}", "", 0, 0, { p: pariRec.id }).forEach((r) => {
-    if (dateMs(r.getString("parie_le")) <= cloture) return;
-    const avant = app.findRecordsByFilter("historique", "pari = {:p} && joueur = {:j}", "-le", 0, 0, { p: pariRec.id, j: r.getString("joueur") })
-      .filter((h) => dateMs(h.getString("le")) <= cloture);
-    const dernier = avant[0];
+  const joueurs = {};
+  Object.keys(pronos).forEach((j) => { joueurs[j] = true; });
+  Object.keys(histo).forEach((j) => { joueurs[j] = true; });
+  Object.keys(joueurs).forEach((j) => {
+    const r = pronos[j] || null;
+    const avant = (histo[j] || []).filter((h) => dateMs(h.getString("le")) <= cloture);
+    if (!histo[j]) {
+      // Pas d'historique : seul un prono postérieur à la clôture est retiré.
+      if (r && dateMs(r.getString("parie_le")) > cloture) { app.delete(r); n++; }
+      return;
+    }
+    const dernier = avant.length ? avant[avant.length - 1] : null;
     const rep = dernier ? lireJSON(dernier, "reponse", null) : null;
+    if (!rep) {
+      if (r) { app.delete(r); n++; }
+      return;
+    }
+    const modifs = Math.max(0, avant.filter((h) => lireJSON(h, "reponse", null)).length - 1);
+    if (r && stable(lireJSON(r, "reponse", null)) === stable(rep) && dateMs(r.getString("parie_le")) === dateMs(dernier.getString("le"))) return;
+    const rec = r || new Record(app.findCollectionByNameOrId("pronos"));
+    if (!r) {
+      rec.set("joueur", j);
+      rec.set("pari", pariRec.id);
+      rec.set("points", 0);
+    }
+    rec.set("reponse", rep);
+    rec.set("parie_le", dernier.getString("le"));
+    rec.set("modifs", modifs);
+    app.save(rec);
     n++;
-    if (!rep) { app.delete(r); return; }
-    r.set("reponse", rep);
-    r.set("parie_le", dernier.getString("le"));
-    r.set("modifs", Math.max(0, avant.filter((h) => lireJSON(h, "reponse", null)).length - 1));
-    app.save(r);
   });
   return n;
 }
