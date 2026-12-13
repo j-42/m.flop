@@ -184,6 +184,16 @@ def main():
     code, r = appel("POST", "/api/jeu/admin/hors-guilde", {"id": id_joueur, "hors": True}, tj)
     verifier("hors calcul : réservé à l'admin", code in (401, 403), r)
 
+    # Pari non relié « à l'événement » : réglage gardé ; ignoré sur un pari relié, qui a sa propre règle.
+    code, r = appel("POST", "/api/jeu/admin/pari", dict(pari, titre="Pari à l'événement", config={"a_evenement": "1"}), ta)
+    p_evt = r.get("id")
+    code, e = appel("GET", "/api/jeu/etat", jeton=ta)
+    pp = next((x for x in e.get("paris", []) if x["id"] == p_evt), {})
+    verifier("pari non relié à l'événement : réglage enregistré", pp.get("config", {}).get("a_evenement") is True, pp.get("config"))
+    code, r = appel("POST", "/api/jeu/admin/relancer", {"pari": p_evt}, ta)
+    verifier("pari non relié à l'événement : pas de nouvelle manche", code == 400, r)
+    appel("POST", "/api/jeu/admin/supprimer-pari", {"pari": p_evt, "forcer": True}, ta)
+
     # Journal des réponses et nouvelle manche, sur « Le prochain entarté » (résultat saisi à la main).
     maintenant = datetime.now(timezone.utc)
     entarte = {"titre": "Entartage de test", "description": "", "type": "choix", "phase": "campagne",

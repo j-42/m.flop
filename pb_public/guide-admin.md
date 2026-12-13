@@ -241,6 +241,8 @@ Côté joueur, la page du pari affiche le même historique, limité à ses propr
 
 La date de clôture reste une vraie date, modifiable dans le formulaire du pari : c'est la date limite. Sans événement d'ici là, le pari se clôt à cette date. Le bouton **Clore** et la **Clôture anticipée** fonctionnent comme pour les autres paris.
 
+Un pari non relié peut aussi être « à l'événement » : dans la page **Modifier**, rubrique **Mode de clôture**, choisis **À l'événement** au lieu de **À la date de clôture**. Exemple : « Top 5 du prochain sondage », qui se clôt à la publication du sondage. L'affichage est le même que pour les trois paris ci-dessus, et la date de clôture devient la date limite. Le jeu ne connaît pas la date de l'événement : quand il arrive, clos le pari avec **Clore** ou une **Clôture anticipée** à l'heure de l'événement, puis saisis le résultat. Ces paris ne se relancent pas en nouvelle manche.
+
 ### Relancer un pari en nouvelle manche
 
 Une fois le résultat connu, la page **Résultat** de ces trois paris propose **Relancer en nouvelle manche**. Une confirmation est demandée. Le jeu crée un brouillon :
@@ -353,7 +355,7 @@ Les dates des paris existants ne changent jamais quand le calendrier change. Ell
 3. Publie « Les ralliements ».
 4. Pour chaque retrait ou déclaration, saisis la date dans le tableau et confirme la clôture proposée.
 5. Après un entartage, ouvre « Le prochain entarté », fais une clôture anticipée à la date de l'entartage, puis saisis le résultat.
-6. Pour un sondage annoncé, crée ou mets à jour « Top 5 du prochain sondage » : ajoute les noms, précise l'institut dans la description, fixe la clôture avant la publication, puis saisis le résultat.
+6. Pour un sondage annoncé, crée ou mets à jour « Top 5 du prochain sondage » : ajoute les noms, précise l'institut dans la description, fixe la clôture avant la publication, ou choisis le mode de clôture « À l'événement » et clos le pari à la publication du sondage, puis saisis le résultat.
 7. Après chaque résultat du désistement, de la candidature ou de l'entartage, relance le pari en nouvelle manche depuis sa page Résultat, vérifie le brouillon et publie-le.
 
 ### Avant le début de la collecte des parrainages

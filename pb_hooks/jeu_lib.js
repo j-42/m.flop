@@ -662,6 +662,8 @@ function normaliserPari(b) {
   // Nouvelle manche d'un pari « Le prochain qui… » (relancerPari) : numéro et pari d'origine, gardés.
   if (cfg.manche !== undefined && isFinite(Number(cfg.manche)) && Number(cfg.manche) >= 2) config.manche = Math.round(Number(cfg.manche));
   if (cfg.suite_de) config.suite_de = String(cfg.suite_de).slice(0, 30);
+  // Pari non relié « à l'événement » (choix de l'admin) : sa date de clôture est une date limite, affichée comme telle.
+  if (!cfg.lien && (cfg.a_evenement === true || cfg.a_evenement === "1")) config.a_evenement = true;
   // Pari relié au tableau des candidats : ses réponses, ses cotes et son résultat en viennent.
   if (cfg.lien) {
     const lien = LIENS[cfg.lien];
@@ -2422,6 +2424,12 @@ function journalReponses(entrees, cloture) {
 // - reprend la réponse de chaque joueur à la clôture, si elle est encore proposée et n'était pas gagnante
 //   (sauf l'entartage : on peut être entarté deux fois). Réponses reprises datées de l'ouverture, dans l'historique.
 const LIENS_RELANCABLES = ["desistement", "candidature", "entartage"];
+// Pari « à l'événement » : les trois paris ci-dessus, ou un pari non relié réglé ainsi par l'admin (config.a_evenement).
+// Sa date de clôture est une date limite : « Clôture à l'événement, au plus tard le … ».
+function aLEvenement(p) {
+  const c = (p && p.config) || {};
+  return LIENS_RELANCABLES.indexOf(c.lien) >= 0 || (!c.lien && c.a_evenement === true);
+}
 function relancerPari(app, pariRec) {
   const p = pariDepuisRecord(pariRec);
   const lien = LIENS[(p.config || {}).lien];
@@ -2791,5 +2799,5 @@ module.exports = {
   importerCandidats, calculerCotesParrainages, derniereCandidature, coteParrainages,
   renommerDansParis, etatTableau, lireScrutin, ecrireScrutin, donneesCandidat, contexteTableau, optionsReliees, synchroniserParis, cotesAffichees, importerSondages,
   debutJourParis, aujourdhuiParis, decalageParis, lireJour, enLiceA, pressentiA, premierEvenement, pointsProximite,
-  ajouterHistorique, rembobiner, clore, journalReponses, relancerPari, LIENS_RELANCABLES, impactsTableau, PERSONNE, pubsDesGuildes,
+  ajouterHistorique, rembobiner, clore, journalReponses, relancerPari, LIENS_RELANCABLES, aLEvenement, impactsTableau, PERSONNE, pubsDesGuildes,
 };

@@ -124,7 +124,7 @@ Une option : `{ id, label, pct, ajoute? }` (`ajoute` : date ISO d'un ajout aprè
 | `ralliements` | `{ choix: { id: issue }, rallies: { id: id } }` | `{ issues, rallies }` |
 | `top` | `{ ordre, valeurs }` | `{ ordre, valeurs }` |
 
-`config` porte les barèmes (`pente`, `places`, `bonus_pile`, `pts_*`, `points_fixes`, `points_libre`, `pct_ajout`, `cote_min`…), les noms écrits validés par l'admin (`libres_valides`) et, pour un pari relié, `lien` (section 8.3). Une nouvelle manche porte aussi `manche` (2 et plus) et `suite_de` (identifiant du pari relancé), conservés par `normaliserPari` (8.5). La validation et les valeurs par défaut sont dans `normaliserPari`, `normaliserReponse` et `normaliserResultat` (`jeu_lib.js`).
+`config` porte les barèmes (`pente`, `places`, `bonus_pile`, `pts_*`, `points_fixes`, `points_libre`, `pct_ajout`, `cote_min`…), les noms écrits validés par l'admin (`libres_valides`), la clôture à l'événement d'un pari non relié (`a_evenement`) et, pour un pari relié, `lien` (section 8.3). Une nouvelle manche porte aussi `manche` (2 et plus) et `suite_de` (identifiant du pari relancé), conservés par `normaliserPari` (8.5). La validation et les valeurs par défaut sont dans `normaliserPari`, `normaliserReponse` et `normaliserResultat` (`jeu_lib.js`).
 
 ## 6. Serveur : routes
 
@@ -246,7 +246,7 @@ Trophée `tricheur` (Le Malhonnête, `calculerTrophees`) : `GET /api/jeu/classem
 
 `journalReponses(entrees, cloture)` classe les entrées de `historique` d'un joueur sur un pari : `compte` (dernière au plus tard à la clôture), `remplacee`, `apres` (après la clôture), `retire` (retrait du pari). `GET /api/jeu/etat` l'envoie pour le joueur connecté dans `monHistorique` ; `admin/journal` le donne pour tous les joueurs.
 
-Paris « à l'événement » : liens `desistement`, `candidature`, `entartage` (`LIENS_RELANCABLES`). La clôture reste une date ordinaire, date limite ; l'interface (`aLEvenement`, `clotureEvenement`) et les emails (`clotureTexte`) affichent « Clôture à l'événement, au plus tard le … », sans compte à rebours.
+Paris « à l'événement » (`aLEvenement`, dans `jeu_lib.js` et `app.js`) : liens `desistement`, `candidature`, `entartage` (`LIENS_RELANCABLES`), ou pari non relié avec `config.a_evenement: true` (choix « Mode de clôture » de l'éditeur ; ignoré sur un pari relié par `normaliserPari`). Seuls les trois liens se relancent en nouvelle manche. La clôture reste une date ordinaire, date limite ; l'interface (`aLEvenement`, `clotureEvenement`) et les emails (`clotureTexte`) affichent « Clôture à l'événement, au plus tard le … », sans compte à rebours.
 
 `relancerPari(app, pari)` : pari résolu seulement, une seule manche suivante par pari (refus si un pari a `config.suite_de` égal à son identifiant).
 
@@ -301,6 +301,7 @@ Ces valeurs sont définies à la fois dans `jeu_lib.js` et dans `app.js`. Toute 
 | `ETAPE_DES_LIENS` | Case d'avancement de chaque lien |
 | `BORDS` | Bords politiques et emplacements de sons |
 | `PLAFOND_POINTS` | Aperçu des gains dans l'interface |
+| `aLEvenement` | Paris dont la clôture s'affiche « à l'événement, au plus tard le … » |
 
 Le texte de la page Règles (`app.js`), le guide d'administration et le README décrivent les mêmes règles que le code : à mettre à jour avec lui.
 

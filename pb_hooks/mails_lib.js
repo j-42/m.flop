@@ -174,11 +174,10 @@ function preparerRecap(app) {
 }
 
 // ---------- Contenu ----------
-// Paris « Le prochain qui… » : ils se closent à l'événement ; leur date est une date limite.
+// Paris « à l'événement » (« Le prochain qui… », ou non relié réglé ainsi) : leur date est une date limite.
 function clotureTexte(p) {
-  const lien = (p.config || {}).lien;
   const t = quand(jeu().dateMs(p.cloture));
-  return ["desistement", "candidature", "entartage"].indexOf(lien) >= 0 ? "Clôture à l’événement, au plus tard le " + t + "." : "Clôture le " + t + ".";
+  return jeu().aLEvenement(p) ? "Clôture à l’événement, au plus tard le " + t + "." : "Clôture le " + t + ".";
 }
 function gabarit(titre, intro, blocs, piedHtml, piedTexte) {
   const html = '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>' +

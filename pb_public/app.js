@@ -1055,7 +1055,12 @@
   // Paris « Le prochain qui… » : ils se closent à l'événement. Leur date de clôture reste la date limite,
   // réglable par l'admin (et le bouton Clore ferme le pari à la main) ; les joueurs voient « à l'événement ».
   const LIENS_EVENEMENT = ["desistement", "candidature", "entartage"];
-  function aLEvenement(p) { return LIENS_EVENEMENT.indexOf((p.config || {}).lien) >= 0; }
+  // Pari « à l'événement » : les trois paris ci-dessus, ou un pari non relié réglé ainsi (config.a_evenement).
+  // Doit rester égal à aLEvenement de jeu_lib.js.
+  function aLEvenement(p) {
+    const c = p.config || {};
+    return LIENS_EVENEMENT.indexOf(c.lien) >= 0 || (!c.lien && (c.a_evenement === true || c.a_evenement === "1"));
+  }
   function clotureEvenement(p) { return "à l’événement, au plus tard le " + heure(dms(p.cloture)); }
 
   function itemPari(p) {
@@ -1971,7 +1976,7 @@
       "<li><strong>Le prochain qui se présente</strong> : parmi les personnalités pressenties, ou un nom que tu écris toi-même. Un nom écrit qui se présente le premier rapporte plus de points.</li>" +
       "<li><strong>Le prochain entarté</strong> : parmi tous les noms, même retirés ou pressentis.</li></ul>" +
       "<p>Pas de cote pour ces trois paris : aucun sondage ne porte sur ces événements. Chaque bonne réponse rapporte le même nombre de points, affiché sur le pari.</p>" +
-      "<p>Les deux premiers se clôturent tout seuls le jour où l’événement arrive : les réponses données ce jour-là ou après ne comptent pas, et chacun retrouve la réponse qu’il avait avant. S’il ne se passe rien avant la date de clôture prévue, la bonne réponse est « Personne avant la clôture ». Pour l’entartage, l’admin clôt le pari à la date de l’entartage. Sur ces paris, la date affichée est donc une date limite : « Clôture à l’événement, au plus tard le… ».</p>" +
+      "<p>Les deux premiers se clôturent tout seuls le jour où l’événement arrive : les réponses données ce jour-là ou après ne comptent pas, et chacun retrouve la réponse qu’il avait avant. S’il ne se passe rien avant la date de clôture prévue, la bonne réponse est « Personne avant la clôture ». Pour l’entartage, l’admin clôt le pari à la date de l’entartage. Sur ces paris, la date affichée est donc une date limite : « Clôture à l’événement, au plus tard le… ». D’autres paris peuvent être réglés de la même façon, par exemple un pari sur un sondage, clos à sa publication.</p>" +
       "<p>Une fois le résultat connu, l’admin peut relancer le pari en nouvelle manche, qui s’ouvre le lendemain. Ta réponse y est reprise telle qu’elle comptait à la clôture, sauf si c’était la bonne pour le désistement ou la candidature : on ne se désiste ou ne se déclare qu’une fois, il faut alors parier de nouveau. Pour l’entartage, toutes les réponses sont reprises.</p>" +
       "<p>Sur la page de chaque pari, l’historique de tes réponses indique celle qui compte : la dernière donnée au plus tard à la clôture.</p>" +
       '<h3 id="r-nombres">Nombres de parrainages</h3><p>Pour les candidats de ton choix, tu devines leur nombre de parrainages validés par le Conseil constitutionnel. Pour chacun, tu pars de 100 points et tu en perds selon l’écart, en proportion du vrai nombre : tu tombes à 0 quand tu te trompes de la moitié. Tu gagnes la moyenne de tes réponses, plus un gros bonus pour chaque nombre tout pile. Seuls sont proposés les candidats qui ont une chance réelle d’avoir leurs 500 signatures : pour un candidat sans soutien, répondre 0 serait trop facile.</p>' +
@@ -2209,9 +2214,14 @@
       '<div class="grille-2"><label class="champ"><span>Type</span>' + (ed.nbParieurs || lien ? '<input type="text" value="' + esc(TYPES[ed.type]) + '" disabled>' : choixSelect("type", TYPES, ed.type)) + "</label>" +
       '<div class="champ"><span>Étape</span>' + choixSelect("phase", PHASES, ed.phase).replace("<select ", '<select aria-label="Étape" ') + aideEtape(ed) + "</div>" +
       champDate("ouverture", "Ouverture", ed.ouverture, "") +
-      champDate("cloture", "Clôture", ed.cloture, aLEvenement(ed)
-        ? "Pari à l’événement : les joueurs voient « à l’événement, au plus tard le … ». Cette date reste la date limite ; le pari se clôt avant, à l’événement" + (ed.config && ed.config.lien === "entartage" ? " (avec le bouton Clore)" : " (date saisie dans le tableau) ou avec le bouton Clore") + "."
+      champDate("cloture", aLEvenement(ed) ? "Clôture au plus tard" : "Clôture", ed.cloture, aLEvenement(ed)
+        ? "Pari à l’événement : les joueurs voient « à l’événement, au plus tard le … ». Cette date reste la date limite ; le pari se clôt avant, à l’événement" +
+          (lien === "entartage" || !lien ? " : bouton Clore de la liste, ou Clôture anticipée à la date de l’événement" : " (date saisie dans le tableau) ou avec le bouton Clore") + "."
         : "Pour un scrutin : 20:00 le jour du vote.") +
+      (lien ? "" : '<div class="champ"><span>Mode de clôture</span><div class="radios" style="min-height:2.75rem">' +
+        '<label><input type="radio" name="a_evenement" value="" data-edcfg="a_evenement"' + (aLEvenement(ed) ? "" : " checked") + "> À la date de clôture</label>" +
+        '<label><input type="radio" name="a_evenement" value="1" data-edcfg="a_evenement"' + (aLEvenement(ed) ? " checked" : "") + "> À l’événement</label>" +
+        "</div><small>À l’événement : pour un pari qui se clôt quand l’événement arrive (publication d’un sondage, par exemple). La date de clôture devient une date limite.</small></div>") +
       '<label class="champ"><span>Coefficient</span><input type="number" step="0.1" min="0.1" max="10" value="' + esc(ed.coef) + '" data-ed="coef" data-cle="ed-coef"><small>1 = normal, 2 = compte double, 0,2 = cinq fois moins.</small></label>' +
       '<div class="champ"><span>Statut</span><div class="radios" style="min-height:2.75rem">' +
       (ed.statut === "resolu" ? "<span>Résultat saisi</span>" :
@@ -3240,7 +3250,7 @@
 
   // « Le prochain qui… » résolu : bouton de relance en nouvelle manche.
   function blocRelance(p) {
-    if (!aLEvenement(p) || p.statut === "brouillon") return "";
+    if (LIENS_EVENEMENT.indexOf((p.config || {}).lien) < 0 || p.statut === "brouillon") return "";
     const entartage = p.config.lien === "entartage";
     const suite = ((S.etat && S.etat.paris) || []).find((x) => x.config && x.config.suite_de === p.id);
     return '<div class="carte" style="margin-top:1.5rem"><h3 style="margin-top:0">Nouvelle manche</h3>' +
@@ -4537,7 +4547,9 @@
         return true;
       }
       if (k === "type") {
+        const evt = (ed.config || {}).a_evenement;
         ed.config = configParDefaut(ed.type, "");
+        if (evt) ed.config.a_evenement = evt;
         vueEditionPari(ed.cle);
       }
       if (k === "coef") ed.options.forEach((o, i) => { const a = document.getElementById("apercu-" + i); if (a) a.textContent = apercuGain(ed, o.pct); });
@@ -4546,6 +4558,8 @@
     if (el.dataset.edcfg) {
       ed.config = ed.config || {};
       ed.config[el.dataset.edcfg] = el.value;
+      // Clôture à l'événement : le libellé et l'aide de la date changent.
+      if (el.dataset.edcfg === "a_evenement" && el.type === "radio") vueEditionPari(ed.cle);
       return true;
     }
     if (el.dataset.edopt) {
