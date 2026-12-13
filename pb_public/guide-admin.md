@@ -480,7 +480,7 @@ Ils sont recalculés en permanence et deviennent définitifs quand tous les pari
 | La Girouette | Le plus de changements d'avis avant la clôture, tous paris confondus |
 | Le Mouton | Le plus souvent du même avis que la majorité, sur les paris à un seul choix |
 | Le Retardataire | Le plus de paris dont la dernière réponse a été donnée dans l'heure avant la clôture |
-| La Coupe du gros tricheur | Le plus de paris avec au moins une réponse enregistrée après la clôture effective (date de clôture actuelle du pari), hors « Mon vote ». En cas d'égalité, celui dont une réponse tardive aurait rapporté plus que la réponse qui compte passe devant. Un pari rouvert jusqu'à une date future ne compte plus |
+| Le Malhonnête | Le plus de paris avec au moins une réponse enregistrée après la clôture effective (date de clôture actuelle du pari), hors « Mon vote ». En cas d'égalité, celui dont une réponse tardive aurait rapporté plus que la réponse qui compte passe devant. Un pari rouvert jusqu'à une date future ne compte plus |
 
 ## Cas particuliers
 

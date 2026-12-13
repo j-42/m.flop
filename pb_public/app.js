@@ -1932,7 +1932,7 @@
       ["La Girouette", "Le plus de changements d’avis avant la clôture, tous paris confondus."],
       ["Le Mouton", "Le plus souvent du même avis que la majorité du groupe, sur les paris à un seul choix."],
       ["Le Retardataire", "Le plus de paris dont la dernière réponse a été donnée dans l’heure avant la clôture."],
-      ["La Coupe du gros tricheur", "Le plus de paris avec une réponse enregistrée après la clôture, hors « Mon vote ». Ces réponses ne comptent pas, mais elles restent dans l’historique. En cas d’égalité, passe devant celui dont la réponse tardive aurait rapporté plus."],
+      ["Le Malhonnête", "Le plus de paris avec une réponse enregistrée après la clôture, hors « Mon vote ». Ces réponses ne comptent pas, mais elles restent dans l’historique. En cas d’égalité, passe devant celui dont la réponse tardive aurait rapporté plus."],
       ["Le Pile-Poil", "Le plus de nombres de parrainages trouvés tout pile."],
     ];
     const connecte = pb.authStore.isValid;

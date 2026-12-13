@@ -242,7 +242,7 @@ Les mêmes contrôles existent côté client pour l'affichage pendant la saisie 
 
 `clore(app, pari, date)` avance la clôture à maintenant ou à une date passée. `rembobiner` remplace alors chaque prono posé après la nouvelle clôture par la dernière réponse de `historique` antérieure à cette date, ou le supprime s'il n'y en a pas. Le même rembobinage a lieu quand `admin/pari` avance la clôture à une date passée, et quand un enregistrement du tableau confirmé clôt un pari à la date d'un retrait ou d'une déclaration.
 
-Trophée `tricheur` (Coupe du gros tricheur, `calculerTrophees`) : `GET /api/jeu/classement` passe `historique` à `classementComplet`. Compte, par joueur, les paris clos ou résolus (hors `vote`) ayant une entrée d'`historique` non vide postérieure à `cloture` ; départage par le nombre de ces paris où une réponse tardive aurait rapporté plus (`calculerPoints`) que le prono retenu.
+Trophée `tricheur` (Le Malhonnête, `calculerTrophees`) : `GET /api/jeu/classement` passe `historique` à `classementComplet`. Compte, par joueur, les paris clos ou résolus (hors `vote`) ayant une entrée d'`historique` non vide postérieure à `cloture` ; départage par le nombre de ces paris où une réponse tardive aurait rapporté plus (`calculerPoints`) que le prono retenu.
 
 `journalReponses(entrees, cloture)` classe les entrées de `historique` d'un joueur sur un pari : `compte` (dernière au plus tard à la clôture), `remplacee`, `apres` (après la clôture), `retire` (retrait du pari). `GET /api/jeu/etat` l'envoie pour le joueur connecté dans `monHistorique` ; `admin/journal` le donne pour tous les joueurs.
 
@@ -314,7 +314,7 @@ Le texte de la page Règles (`app.js`), le guide d'administration et le README d
 
 ## 12. Tests
 
-`tests/parcours_complet.py` joue tout le jeu dans le temps (campagne, parrainages, deux tours, duels, corrections de l'admin, pubs, médias, guildes, remise à zéro) et vérifie les points obtenus. `tests/scenario_api.py` vérifie de bout en bout les routes principales sur une instance locale vierge : comptes et invitations, droits, pari, clôture, résultat, points, nettoyage, contrôles du tableau, médias, calendrier, joueur hors calcul de sa guilde, journal des réponses, relance d'un pari en nouvelle manche, trophée du tricheur, file des emails (préférences, annonce, regroupement, récapitulatif, désabonnement ; l'envoi SMTP lui-même n'est pas testé). Mode d'emploi dans [tests/LISEZMOI.md](tests/LISEZMOI.md). Il n'y a pas de test automatisé de l'interface. Les vérifications visuelles se font dans un navigateur, sur ordinateur et sur téléphone.
+`tests/parcours_complet.py` joue tout le jeu dans le temps (campagne, parrainages, deux tours, duels, corrections de l'admin, pubs, médias, guildes, remise à zéro) et vérifie les points obtenus. `tests/scenario_api.py` vérifie de bout en bout les routes principales sur une instance locale vierge : comptes et invitations, droits, pari, clôture, résultat, points, nettoyage, contrôles du tableau, médias, calendrier, joueur hors calcul de sa guilde, journal des réponses, relance d'un pari en nouvelle manche, trophée du Malhonnête, file des emails (préférences, annonce, regroupement, récapitulatif, désabonnement ; l'envoi SMTP lui-même n'est pas testé). Mode d'emploi dans [tests/LISEZMOI.md](tests/LISEZMOI.md). Il n'y a pas de test automatisé de l'interface. Les vérifications visuelles se font dans un navigateur, sur ordinateur et sur téléphone.
 
 ## 13. Conventions
 

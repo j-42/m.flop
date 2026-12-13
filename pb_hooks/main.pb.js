@@ -286,7 +286,7 @@ routerAdd("GET", "/api/jeu/classement", (e) => {
   const paris = lib.tous("paris", "statut != 'brouillon'", "cloture").map(lib.pariDepuisRecord);
   const pronos = lib.tous("pronos").map(lib.pronoDepuisRecord);
   const duels = lib.tous("duels").map(lib.duelDepuisRecord);
-  // Historique : pour la Coupe du gros tricheur (réponses enregistrées après la clôture).
+  // Historique : pour le trophée du Malhonnête (réponses enregistrées après la clôture).
   const historique = lib.tous("historique").map((h) => ({ joueur: h.getString("joueur"), pari: h.getString("pari"), le: lib.versISO(h.getString("le")), reponse: lib.lireJSON(h, "reponse", null) }));
   return e.json(200, lib.classementComplet(joueurs, guildes, paris, pronos, duels, lib.lireReglesDuels($app), historique));
 }, $apis.requireAuth("users"));

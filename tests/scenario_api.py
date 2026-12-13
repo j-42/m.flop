@@ -217,10 +217,10 @@ def main():
     verifier("relance refusée avant le résultat", code == 400, r)
     code, r = appel("POST", "/api/jeu/admin/resoudre", {"pari": pe, "resultat": {"option": o2}}, ta)
     verifier("entartage : saisie du résultat", code == 200, r)
-    # Coupe du gros tricheur : un pari tardif chacun ; le joueur passe devant, sa réponse tardive était la bonne.
+    # Le Malhonnête : un pari tardif chacun ; le joueur passe devant, sa réponse tardive était la bonne.
     code, cl = appel("GET", "/api/jeu/classement", jeton=tj)
     tr = next((x for x in cl.get("trophees", []) if x["cle"] == "tricheur"), {})
-    verifier("trophée du tricheur : départage par la réponse tardive juste", [g["pseudo"] for g in tr.get("gagnants", [])] == ["Joueur test"] and tr.get("valeur") == 1, tr)
+    verifier("trophée du Malhonnête : départage par la réponse tardive juste", [g["pseudo"] for g in tr.get("gagnants", [])] == ["Joueur test"] and tr.get("valeur") == 1, tr)
     code, r = appel("POST", "/api/jeu/admin/relancer", {"pari": pe}, tj)
     verifier("relance interdite aux joueurs", code in (401, 403), r)
     code, r = appel("POST", "/api/jeu/admin/relancer", {"pari": pe}, ta)

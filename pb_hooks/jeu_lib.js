@@ -1257,7 +1257,7 @@ function calculerTrophees(joueurs, listeJoueurs, paris, parisParId, pronos, bila
     }
   });
 
-  // Coupe du gros tricheur : paris clos où le joueur a enregistré au moins une réponse après la clôture
+  // Le Malhonnête : paris clos où le joueur a enregistré au moins une réponse après la clôture
   // effective (date de clôture actuelle du pari), hors « Mon vote ». Départage : nombre de ces paris où
   // une réponse tardive aurait rapporté plus que la réponse qui compte.
   const tricheur = {};
@@ -1318,7 +1318,7 @@ function calculerTrophees(joueurs, listeJoueurs, paris, parisParId, pronos, bila
     justes = Math.max.apply(null, triche.gagnants.map((g) => tricheurJuste[g.id] || 0));
     triche.gagnants = triche.gagnants.filter((g) => (tricheurJuste[g.id] || 0) === justes);
   }
-  ajouter("tricheur", "La Coupe du gros tricheur", "Le plus de paris avec une réponse enregistrée après la clôture, hors « Mon vote ».",
+  ajouter("tricheur", "Le Malhonnête", "Le plus de paris avec une réponse enregistrée après la clôture, hors « Mon vote ».",
     triche, (v) => pluriel(v, "pari") + (justes ? ", dont " + justes + " où la réponse tardive était meilleure" : ""));
   return t;
 }
