@@ -100,6 +100,12 @@ routerAdd("GET", "/api/jeu/etat", (e) => {
   const pronos = lib.tous("pronos").map(lib.pronoDepuisRecord);
   const duels = lib.tous("duels", "", "created").map(lib.duelDepuisRecord);
   const parisRecs = lib.tous("paris", estAdmin ? "" : "statut != 'brouillon'", "cloture");
+  // Historique des réponses du joueur, pari par pari, pour lui montrer ce qui compte au regard de la clôture.
+  const monHisto = {};
+  lib.tous("historique", "joueur = {:j}", "le", { j: moi.id }).forEach((h) => {
+    const k = h.getString("pari");
+    (monHisto[k] = monHisto[k] || []).push({ le: lib.versISO(h.getString("le")), reponse: lib.lireJSON(h, "reponse", null) });
+  });
 
   const paris = parisRecs.map((rec) => {
     const p = lib.pariDepuisRecord(rec);
@@ -117,6 +123,7 @@ routerAdd("GET", "/api/jeu/etat", (e) => {
       devoile: devoile,
       nbParieurs: pronosPari.length,
       monProno: mien ? { reponse: mien.reponse, points: mien.points, modifs: mien.modifs, maj: mien.maj } : null,
+      monHistorique: monHisto[p.id] ? lib.journalReponses(monHisto[p.id], p.cloture) : [],
       duels: duels
         .filter((d) => d.pari === p.id && (d.lanceur === moi.id || d.adversaire === moi.id))
         .map((d) => Object.assign({}, d, lib.issueDuel(d, etat, pointsDe, aParie))),
@@ -279,7 +286,9 @@ routerAdd("GET", "/api/jeu/classement", (e) => {
   const paris = lib.tous("paris", "statut != 'brouillon'", "cloture").map(lib.pariDepuisRecord);
   const pronos = lib.tous("pronos").map(lib.pronoDepuisRecord);
   const duels = lib.tous("duels").map(lib.duelDepuisRecord);
-  return e.json(200, lib.classementComplet(joueurs, guildes, paris, pronos, duels, lib.lireReglesDuels($app)));
+  // Historique : pour la Coupe du gros tricheur (réponses enregistrées après la clôture).
+  const historique = lib.tous("historique").map((h) => ({ joueur: h.getString("joueur"), pari: h.getString("pari"), le: lib.versISO(h.getString("le")), reponse: lib.lireJSON(h, "reponse", null) }));
+  return e.json(200, lib.classementComplet(joueurs, guildes, paris, pronos, duels, lib.lireReglesDuels($app), historique));
 }, $apis.requireAuth("users"));
 
 // =====================================================================
@@ -473,6 +482,35 @@ routerAdd("POST", "/api/jeu/admin/calendrier", (e) => {
   const b = e.requestInfo().body || {};
   const calendrier = b.defaut ? lib.calendrierParDefaut($app) : lib.ecrireCalendrier($app, b);
   return e.json(200, { ok: true, calendrier: calendrier });
+}, $apis.requireAuth("users"));
+
+// Journal des réponses de tous les joueurs sur un pari, avec ce qui compte au regard de la clôture.
+routerAdd("GET", "/api/jeu/admin/journal", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const rec = lib.trouver("paris", "id = {:id}", { id: String(e.request.url.query().get("pari") || "") });
+  if (!rec) throw new NotFoundError("Ce pari n’existe pas.");
+  const p = lib.pariDepuisRecord(rec);
+  const pseudos = {};
+  lib.tous("users").forEach((u) => { pseudos[u.id] = u.getString("pseudo"); });
+  const parJoueur = {};
+  lib.tous("historique", "pari = {:p}", "le", { p: p.id }).forEach((h) => {
+    const j = h.getString("joueur");
+    (parJoueur[j] = parJoueur[j] || []).push({ le: lib.versISO(h.getString("le")), reponse: lib.lireJSON(h, "reponse", null) });
+  });
+  const joueurs = Object.keys(parJoueur).map((j) => ({ joueur: j, pseudo: pseudos[j] || "?", reponses: lib.journalReponses(parJoueur[j], p.cloture) }))
+    .sort((a, b) => a.pseudo.localeCompare(b.pseudo));
+  return e.json(200, { cloture: p.cloture, joueurs: joueurs });
+}, $apis.requireAuth("users"));
+
+// « Le prochain qui… » : nouvelle manche en brouillon, avec les réponses reprises (relancerPari).
+routerAdd("POST", "/api/jeu/admin/relancer", (e) => {
+  const lib = require(`${__hooks}/jeu_lib.js`);
+  lib.exigerAdmin(e);
+  const b = e.requestInfo().body || {};
+  const rec = lib.trouver("paris", "id = {:id}", { id: String(b.pari || "") });
+  if (!rec) throw new NotFoundError("Ce pari n’existe pas.");
+  return e.json(200, Object.assign({ ok: true }, lib.relancerPari($app, rec)));
 }, $apis.requireAuth("users"));
 
 // Rouvrir un pari clos par erreur, jusqu'à une nouvelle date de clôture.

@@ -184,6 +184,56 @@ def main():
     code, r = appel("POST", "/api/jeu/admin/hors-guilde", {"id": id_joueur, "hors": True}, tj)
     verifier("hors calcul : réservé à l'admin", code in (401, 403), r)
 
+    # Journal des réponses et nouvelle manche, sur « Le prochain entarté » (résultat saisi à la main).
+    maintenant = datetime.now(timezone.utc)
+    entarte = {"titre": "Entartage de test", "description": "", "type": "choix", "phase": "campagne",
+               "ouverture": iso(maintenant - timedelta(days=2)), "cloture": iso(maintenant + timedelta(days=5)),
+               "coef": 1, "statut": "publie", "config": {"lien": "entartage", "points_fixes": 100}, "options": []}
+    code, r = appel("POST", "/api/jeu/admin/pari", entarte, ta)
+    verifier("entartage : création", code == 200 and r.get("id"), r)
+    pe = r.get("id")
+    code, e = appel("GET", "/api/jeu/etat", jeton=ta)
+    pp = next((x for x in e.get("paris", []) if x["id"] == pe), {})
+    o1, o2, o3 = [o["id"] for o in pp.get("options", [])[:3]]
+    verifier("entartage : noms venus du tableau", len(pp.get("options", [])) >= 3, pp.get("options"))
+    appel("POST", "/api/jeu/parier", {"pari": pe, "reponse": {"option": o1}}, ta)
+    time.sleep(1.5)
+    date_clo = iso(datetime.now(timezone.utc))
+    time.sleep(1.5)
+    appel("POST", "/api/jeu/parier", {"pari": pe, "reponse": {"option": o2}}, tj)
+    appel("POST", "/api/jeu/parier", {"pari": pe, "reponse": {"option": o3}}, ta)
+    code, r = appel("POST", "/api/jeu/admin/clore", {"pari": pe, "date": date_clo}, ta)
+    verifier("entartage : clôture anticipée dans le passé, deux réponses tardives rembobinées", code == 200 and r.get("rembobines") == 2, r)
+    code, j = appel("GET", "/api/jeu/admin/journal?pari=" + pe, jeton=ta)
+    statuts = {x["pseudo"]: [y["statut"] for y in x["reponses"]] for x in j.get("joueurs", [])}
+    verifier("journal : admin = compte puis après la clôture", statuts.get("Admin test") == ["compte", "apres"], statuts)
+    verifier("journal : joueur = après la clôture seulement", statuts.get("Joueur test") == ["apres"], statuts)
+    code, r = appel("GET", "/api/jeu/admin/journal?pari=" + pe, jeton=tj)
+    verifier("journal interdit aux joueurs", code in (401, 403), r)
+    code, e = appel("GET", "/api/jeu/etat", jeton=tj)
+    pp = next((x for x in e.get("paris", []) if x["id"] == pe), {})
+    verifier("historique du joueur dans l'état, sans prono retenu", [y["statut"] for y in pp.get("monHistorique", [])] == ["apres"] and not pp.get("monProno"), pp.get("monHistorique"))
+    code, r = appel("POST", "/api/jeu/admin/relancer", {"pari": pe}, ta)
+    verifier("relance refusée avant le résultat", code == 400, r)
+    code, r = appel("POST", "/api/jeu/admin/resoudre", {"pari": pe, "resultat": {"option": o2}}, ta)
+    verifier("entartage : saisie du résultat", code == 200, r)
+    # Coupe du gros tricheur : un pari tardif chacun ; le joueur passe devant, sa réponse tardive était la bonne.
+    code, cl = appel("GET", "/api/jeu/classement", jeton=tj)
+    tr = next((x for x in cl.get("trophees", []) if x["cle"] == "tricheur"), {})
+    verifier("trophée du tricheur : départage par la réponse tardive juste", [g["pseudo"] for g in tr.get("gagnants", [])] == ["Joueur test"] and tr.get("valeur") == 1, tr)
+    code, r = appel("POST", "/api/jeu/admin/relancer", {"pari": pe}, tj)
+    verifier("relance interdite aux joueurs", code in (401, 403), r)
+    code, r = appel("POST", "/api/jeu/admin/relancer", {"pari": pe}, ta)
+    verifier("relance : brouillon créé, réponse gagnante reprise (entartage)", code == 200 and r.get("repris") == 1 and r.get("aRefaire") == 0, r)
+    p2 = r.get("id")
+    code, e = appel("GET", "/api/jeu/etat", jeton=ta)
+    pp = next((x for x in e.get("paris", []) if x["id"] == p2), {})
+    verifier("relance : 2e manche en brouillon, suite du pari source", pp.get("statut") == "brouillon" and pp.get("config", {}).get("manche") == 2 and pp.get("config", {}).get("suite_de") == pe and "(2e manche)" in pp.get("titre", ""), pp.get("config"))
+    code, r = appel("POST", "/api/jeu/admin/relancer", {"pari": pe}, ta)
+    verifier("relance : une seule manche suivante par pari", code == 400, r)
+    for x in (p2, pe):
+        appel("POST", "/api/jeu/admin/supprimer-pari", {"pari": x, "forcer": True}, ta)
+
     # Emails : préférences, annonce à la publication, récapitulatif, désabonnement.
     # L'envoi lui-même dépend du serveur SMTP réglé dans PocketBase : il n'est pas testé ici.
     code, e = appel("GET", "/api/jeu/etat", jeton=tj)

@@ -1539,3 +1539,12 @@ th[aria-sort="ascending"] .tri, th[aria-sort="descending"] .tri { color: var(--e
 
 /* Accueil : tous les paris ouverts ont une réponse. */
 .a-jour { margin: -.75rem 0 1.5rem; padding: .625rem 1rem; border: 2px solid var(--vert); border-radius: var(--rayon); background: var(--vert-fond); color: var(--vert); font-weight: 700; font-size: .9375rem; }
+
+/* Historique des réponses d'un pari (joueur et journal de l'admin). */
+.bloc-historique { margin: 1rem 0; }
+.bloc-historique summary { cursor: pointer; font-weight: 700; }
+.bloc-historique[open] summary { margin-bottom: .5rem; }
+details.bloc-historique:not(.carte) { padding: .5rem 0; border-bottom: 1px solid var(--filet); margin: 0; }
+.historique tr.h-apres td { color: var(--tampon); }
+.historique tr.h-remplacee td, .historique tr.h-retire td { color: var(--ardoise); }
+.historique tr.h-compte td:last-child { font-weight: 700; color: var(--vert); }

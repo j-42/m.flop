@@ -31,7 +31,7 @@ Le tableau de bord `/_/` montre tous les pronos, y compris ceux des paris encore
 
 Chaque donnée se saisit à un seul endroit. La page **Modifier** et la page **Résultat** de chaque pari ont un encadré **Où se règle ce pari** : d'où viennent ses réponses, d'où viennent ses cotes, et comment son résultat est calculé. La colonne **Résultat** de la liste des paris indique « Tableau » ou « À la main ».
 
-Exemple, pour « Les 500 signatures » : le résultat est oui pour chaque candidat au statut « Officiel », non pour tous les autres. Le tableau n'accepte le statut « Officiel » qu'avec 500 parrainages ou plus. Le résultat n'est calculé que lorsque la case « La liste officielle est publiée » est cochée, et une fois le pari clos. À ce moment, il ne reste plus de « Déclaré » : chacun est passé en « Officiel », « Non retenu » ou « Retiré ».
+Exemple, pour « Combien de candidats sur la liste officielle ? » : le résultat est le nombre de candidats au statut « Officiel ». Il n'est calculé que lorsque la case « La liste officielle est publiée » est cochée, et une fois le pari clos. Le tableau n'accepte cette case que s'il ne reste plus de « Déclaré » (chacun est passé en « Officiel », « Non retenu » ou « Retiré ») et que chaque « Officiel » a au moins 500 parrainages.
 
 | Donnée | Où |
 |---|---|
@@ -52,7 +52,7 @@ La page Résultat d'un pari relié au tableau n'a pas de formulaire : elle affic
 
 ## La vie d'un pari
 
-Un pari passe par six états. L'état se calcule à partir du statut enregistré et des dates d'ouverture et de clôture.
+Un pari passe par cinq états. L'état se calcule à partir du statut enregistré et des dates d'ouverture et de clôture.
 
 | État | Ce qui le définit | Ce que voient les joueurs |
 |---|---|---|
@@ -62,7 +62,7 @@ Un pari passe par six états. L'état se calcule à partir du statut enregistré
 | Clos | Publié, date de clôture passée, pas de résultat | Les paris de tout le monde sont dévoilés, sauf pour « Mon vote » |
 | Résolu | Résultat enregistré | Le résultat, les points de chacun, les duels |
 
-Un pari clos ne peut pas être rouvert : les pronos de tout le monde ont été dévoilés, chacun pourrait corriger le sien.
+Un pari clos par erreur peut être rouvert (voir [Rouvrir un pari clos par erreur](#rouvrir-un-pari-clos-par-erreur)), mais les pronos de tout le monde ont été dévoilés entre-temps : chacun a pu les voir avant de corriger le sien.
 
 ### Ce qui change après le premier pari
 
@@ -72,7 +72,7 @@ Dès qu'un premier joueur a parié :
 - une réponse choisie par au moins un joueur ne peut plus être retirée ;
 - le coefficient, le barème (y compris les points fixes et les points d'un nom ajouté) et les probabilités restent modifiables pour corriger une erreur, mais l'enregistrement demande une confirmation qui liste les changements. Les joueurs ont parié sur les gains affichés : les nouveaux gains s'appliquent à tous, y compris à ceux qui ont déjà parié. Si le pari a son résultat, les points de tous sont recalculés.
 
-Le titre, la description et les libellés restent modifiables sans confirmation. Une nouvelle réponse s'ajoute librement à un pari ouvert de type oui ou non, à « Mon vote », au prochain qui se présente et au prochain entarté ; sur les autres paris à choix, elle demande la même confirmation, et les probabilités doivent toujours faire environ 100 % ensemble.
+Le titre, la description et les libellés restent modifiables sans confirmation. Une nouvelle réponse s'ajoute librement à un pari ouvert de type oui ou non, à « Mon vote », au nombre de parrainages, au prochain qui se présente et au prochain entarté ; sur les autres paris à choix, elle demande la même confirmation, et les probabilités doivent toujours faire environ 100 % ensemble.
 
 Les cotes d'un pari relié au tableau sont figées au premier pari : elles ne suivent plus le tableau.
 
@@ -100,7 +100,7 @@ L'onglet **Candidats** est la source unique d'information sur les candidats. Les
 | Retiré le | Date de retrait |
 | Rallié à | Le candidat qu'il soutient en se retirant, s'il en soutient un |
 | Parrainages « Nombre » | Nombre de parrainages validés par le Conseil constitutionnel |
-| Parrainages « Cote 500 sig. % » | Cote du pari oui ou non des 500 signatures, de 1 à 99 % |
+| Parrainages « Cote 500 sig. % » | Probabilité d'obtenir les 500 signatures, de 1 à 99 % : sert au seuil du « Nombre de parrainages », et de cote à l'ancien pari oui ou non des 500 signatures |
 | 1er tour « Sondage % » | Moyenne des sondages du 1er tour, d'où le jeu calcule les cotes du podium, du flop 3, du premier et du dernier |
 | 1er tour « Résultat % » | Résultat officiel du 1er tour, en % des exprimés |
 | 2nd tour « Sondage % » | Intentions de vote du 2nd tour des deux finalistes, d'où le jeu calcule la cote de l'élu |
@@ -165,7 +165,7 @@ Au-dessus du tableau, trois cases déclenchent la résolution des paris reliés.
 | Case | Paris résolus |
 |---|---|
 | La liste officielle est publiée | Nombre de parrainages, nombre de candidats officiels, ancien pari oui ou non des 500 signatures |
-| Les résultats du 1er tour sont définitifs | Podium, flop 3, premier du 1er tour, scores, abstention, participation, vote blanc, Mon vote au 1er tour |
+| Les résultats du 1er tour sont définitifs | Podium, flop 3, premier du 1er tour, Boulet (pire score), scores, abstention, participation, vote blanc, Mon vote au 1er tour |
 | Les résultats du 2nd tour sont définitifs | Élu, score de l'élu, scores, abstention, vote blanc, Mon vote au 2nd tour |
 
 Un pari n'est résolu qu'après sa clôture. Si tu corriges une donnée du tableau ensuite, un parrainage ou un score par exemple, les résultats et les points sont recalculés.
@@ -185,7 +185,7 @@ Un pari n'est résolu qu'après sa clôture. Si tu corriges une donnée du table
 | Un retrait pour un candidat d'un pari déjà clos | Aucun effet sur la clôture. Le résultat est recalculé s'il en dépend : paris des parrainages, ralliements |
 | Le statut « Retiré » pour un candidat des paris des parrainages | Il ne compte plus dans ces paris, s'il s'est retiré au plus tard à la fin des parrainages : voir [Les paris des parrainages : seuil, nouveaux déclarés, retraits](#les-paris-des-parrainages--seuil-nouveaux-déclarés-retraits) |
 
-Un retrait ou une déclaration datés d'avant l'ouverture d'un pari ne le clôturent pas.
+Les dates sont comptées au jour. Un retrait ou une déclaration datés d'un jour antérieur au jour d'ouverture d'un pari ne le clôturent pas. Une déclaration datée du jour d'ouverture clôt « Le prochain qui se présente ». Pour « Le prochain qui se désiste », un candidat retiré le jour d'ouverture n'est déjà plus en lice : il ne figure pas dans les réponses, sauf dans une nouvelle manche (voir [Relancer un pari en nouvelle manche](#relancer-un-pari-en-nouvelle-manche)).
 
 Si deux candidats se retirent le même jour, saisis les deux dates avant d'enregistrer : les deux sont de bonnes réponses. Si tu enregistres le premier seul, le pari se clôt et se résout avec lui. Ajouter le second ensuite, à la même date, en fait aussi une bonne réponse au recalcul suivant.
 
@@ -218,6 +218,46 @@ Chaque réponse d'un joueur est enregistrée avec sa date dans l'historique. Qua
 
 Ainsi, personne ne profite de la nouvelle. Une clôture ne peut pas être fixée dans le futur depuis ces boutons : pour repousser ou avancer une clôture future, modifie simplement la date du pari.
 
+### Le journal des réponses
+
+La page **Résultat** d'un pari publié affiche, en bas, le **Journal des réponses** : pour chaque joueur, toutes ses réponses avec leur date et leur statut.
+
+| Statut | Signification |
+|---|---|
+| Compte | La dernière réponse donnée au plus tard à la clôture : c'est elle qui est jouée |
+| Remplacée | Une réponse antérieure, remplacée avant la clôture |
+| Après la clôture : ne compte pas | Une réponse donnée après la date de clôture, par exemple entre un événement et sa saisie dans le tableau |
+| Pari retiré | Le joueur avait retiré son pari |
+
+Les joueurs ayant répondu après la clôture sont listés en tête du journal, et leur détail est déplié.
+
+Côté joueur, la page du pari affiche le même historique, limité à ses propres réponses. Si sa dernière réponse a été donnée après la clôture, un message lui indique laquelle compte.
+
+## Les paris « à l'événement »
+
+« Le prochain qui se désiste », « Le prochain qui se présente » et « Le prochain entarté » se closent le jour de l'événement. Les joueurs voient « Clôture à l'événement, au plus tard le … » au lieu d'une simple date, sur la page du pari, dans la liste, le calendrier et les emails ; aucun compte à rebours n'est affiché.
+
+La date de clôture reste une vraie date, modifiable dans le formulaire du pari : c'est la date limite. Sans événement d'ici là, le pari se clôt à cette date. Le bouton **Clore** et la **Clôture anticipée** fonctionnent comme pour les autres paris.
+
+### Relancer un pari en nouvelle manche
+
+Une fois le résultat connu, la page **Résultat** de ces trois paris propose **Relancer en nouvelle manche**. Une confirmation est demandée. Le jeu crée un brouillon :
+
+- titre suivi de « (2e manche) », « (3e manche) », etc. ; mêmes points et mêmes réglages ;
+- ouverture le lendemain du jour de clôture de la manche précédente ;
+- clôture prévue : fin de la collecte des parrainages pour « Le prochain qui se présente », 1er tour pour « Le prochain qui se désiste », 2nd tour pour « Le prochain entarté », d'après l'onglet Calendrier. Si cette date est trop proche, clôture 30 jours après l'ouverture ;
+- réponses : les candidats en lice à l'ouverture, comme pour un nouveau pari ;
+- chaque joueur retrouve la réponse qui comptait à la clôture de la manche précédente, datée de l'ouverture de la nouvelle manche.
+
+Exceptions :
+
+- pour le désistement et la candidature, le gagnant n'est pas repris : il ne peut pas se désister ou se déclarer deux fois. Les joueurs qui l'avaient choisi n'ont pas de réponse dans la nouvelle manche et doivent parier de nouveau ;
+- pour l'entartage, toutes les réponses sont reprises, gagnant compris : on peut être entarté deux fois.
+
+Si un événement est déjà dans le tableau entre la clôture de la manche précédente et aujourd'hui (un second retrait le même jour, par exemple), la nouvelle manche se clôt à cette date et se résout à sa publication avec les réponses reprises.
+
+Vérifie les dates du brouillon, puis publie-le, avec la case **Prévenir les joueurs par email** si besoin. Un pari ne se relance qu'une fois : la page Résultat donne ensuite le lien vers la manche suivante, qui se relancera à son tour une fois son résultat connu.
+
 ## Saisir les résultats
 
 ### Les paris reliés au tableau
@@ -245,7 +285,7 @@ Une correction se fait de la même façon : saisis le bon résultat, tout est re
 | Les ralliements | Ralliements | Candidats en lice à l'ouverture | Aucune, barème fixe | Date prévue, ou clôture anticipée | Dates de retrait et ralliements du tableau |
 | Le prochain entarté | Un seul choix | Tous les noms | Aucune : points fixes | Clôture anticipée à la date de l'entartage | Saisi à la main |
 | Top 5 du prochain sondage | Top | Saisies à la main dans le pari | Aucune, barème fixe | Avant la publication du sondage | Saisi à la main : le top et les scores |
-| Podium, flop 3, premier du 1er tour | Classement ou choix | Candidats du 1er tour | Calculées depuis les intentions | 18 avril 2027, 20 h | Scores du 1er tour |
+| Podium, flop 3, premier du 1er tour, Boulet (pire score) | Classement ou choix | Candidats du 1er tour | Calculées depuis les intentions | 18 avril 2027, 20 h | Scores du 1er tour |
 | Scores, abstention, participation, vote blanc | Scores ou estimation | Candidats du tour, ou un nombre | Aucune | Jour du scrutin, 20 h | Tableau, case du tour cochée |
 | Qui sera élu ? Score de l'élu | Choix ou estimation | Les deux finalistes, ajoutés d'après les scores du 1er tour | Calculées depuis les intentions du 2nd tour | 2 mai 2027, 20 h | Scores du 2nd tour |
 | Mon vote, aux deux tours | Mon vote | Tous les noms, Vote blanc, Abstention, plus un choix libre | Aucune, sans points | Jour du scrutin, 20 h | Pourcentages officiels, pour l'affichage et le Grand Déçu |
@@ -253,6 +293,8 @@ Une correction se fait de la même façon : saisis le bon résultat, tout est re
 Les candidats du 1er tour sont ceux de la liste officielle dès qu'il y en a, sinon les déclarés.
 
 ### Les paris des parrainages : seuil, nouveaux déclarés, retraits
+
+« Les 500 signatures » désigne l'ancien pari oui ou non « Qui aura ses 500 signatures ? ». À l'installation, il a été remplacé par « Combien de parrainages pour chaque candidat ? » s'il n'avait pas encore de pronos. Les règles ci-dessous s'appliquent aux deux.
 
 **Seuil de cote du « Nombre de parrainages ».** Seuls les candidats dont la cote « 500 sig. » du tableau atteint le seuil du pari y sont proposés : 10 % par défaut, réglable sur la page Modifier du pari (« Cote 500 sig. minimale »), 0 pour tous les candidats en lice. Pourquoi : un candidat sans soutien finit à 0 parrainage ou presque. Comme chaque joueur choisit ses candidats et gagne la moyenne, répondre 0 pour lui rapporterait presque à coup sûr 100 points, plus le bonus du tout pile. Tant que personne n'a parié, la liste suit le seuil à chaque enregistrement ; ensuite, un candidat qui passe le seuil est ajouté, aucun n'est retiré.
 
@@ -275,6 +317,7 @@ Sous la liste des pressentis, chaque joueur peut écrire un nom absent de la lis
 Le résultat est le premier candidat du tableau qui reçoit une date de déclaration entre l'ouverture et la clôture, qu'il ait été pressenti ou non. Pour un candidat surprise, ajoute-le au tableau avec sa date de déclaration : le pari se clôt et se résout comme d'habitude.
 
 Un nom écrit est juste s'il correspond au nom du gagnant dans le tableau, sans tenir compte des accents, des majuscules ni de la ponctuation. Pour une autre écriture (faute de frappe, surnom), la page **Résultat** du pari liste les noms écrits : coche ceux qui désignent le gagnant, puis **Enregistrer les noms validés** ; les points sont recalculés. Si personne ne s'est présenté avant la clôture, aucun nom écrit n'est juste.
+
 ## Le calendrier de l'élection
 
 Onglet **Calendrier**. Sept dates, dans l'ordre, à l'heure de ton appareil :
@@ -304,15 +347,16 @@ Les dates des paris existants ne changent jamais quand le calendrier change. Ell
 ### Maintenant, pendant la campagne
 
 1. Tiens le tableau à jour : nouveaux déclarés, pressentis, retraits avec leur date. Les imports de l'onglet Candidats aident pour les candidats, leurs dates de déclaration et les intentions de vote.
-2. Publie « Le prochain qui se désiste », « Le prochain qui se présente » et « Le prochain entarté ». Ils n'ont pas de cote : vérifie seulement le nombre de points d'une bonne réponse, 100 par défaut. Leur date de clôture prévue est la fin de la collecte des parrainages : avance-la si besoin.
+2. Publie « Le prochain qui se désiste », « Le prochain qui se présente » et « Le prochain entarté ». Ils n'ont pas de cote : vérifie seulement le nombre de points d'une bonne réponse, 100 par défaut. Ce sont des paris « à l'événement » : leur date de clôture est une date limite. Ceux créés à l'installation ont pour date limite la fin de la collecte des parrainages ; un nouveau pari de l'étape Campagne prend la date du décret. Ajuste-la si besoin.
 3. Publie « Les ralliements ».
 4. Pour chaque retrait ou déclaration, saisis la date dans le tableau et confirme la clôture proposée.
 5. Après un entartage, ouvre « Le prochain entarté », fais une clôture anticipée à la date de l'entartage, puis saisis le résultat.
 6. Pour un sondage annoncé, crée ou mets à jour « Top 5 du prochain sondage » : ajoute les noms, précise l'institut dans la description, fixe la clôture avant la publication, puis saisis le résultat.
+7. Après chaque résultat du désistement, de la candidature ou de l'entartage, relance le pari en nouvelle manche depuis sa page Résultat, vérifie le brouillon et publie-le.
 
 ### Avant le début de la collecte des parrainages
 
-Publie les deux paris des parrainages et « Combien de candidats sur la liste officielle ? ». Ferme-les avant les premières publications du Conseil constitutionnel, qui rendent la réponse évidente : au plus tard la veille de la publication du décret de convocation. Dans l'étape Parrainages, leur clôture est préremplie avec la « Clôture des paris sur les parrainages » de l'onglet Calendrier.
+Publie « Combien de parrainages pour chaque candidat ? » et « Combien de candidats sur la liste officielle ? ». Ferme-les avant les premières publications du Conseil constitutionnel, qui rendent la réponse évidente : au plus tard la veille de la publication du décret de convocation. Dans l'étape Parrainages, leur clôture est préremplie avec la « Clôture des paris sur les parrainages » de l'onglet Calendrier.
 
 Une candidature peut encore apparaître pendant la collecte : est candidat quiconque réunit 500 parrainages valides avant la fin de la collecte. Un candidat ajouté au tableau après la clôture d'un pari n'y est pas ajouté ; « Combien de candidats sur la liste officielle ? » compte tous les candidats au statut « Officiel ».
 
@@ -394,7 +438,7 @@ Deux sortes d'emails partent aux joueurs, depuis le serveur d'envoi réglé dans
 
 | Email | Quand | Contenu |
 |---|---|---|
-| Annonce des nouveaux paris | À la première publication d'un pari, si la case « Prévenir les joueurs par email » est cochée (elle l'est par défaut) | Titre, description, date d'ouverture si elle est à venir, date de clôture, lien vers le pari. Les paris publiés dans les 10 minutes sont dans le même email |
+| Annonce des nouveaux paris | À la première publication d'un pari, si la case « Prévenir les joueurs par email » est cochée (elle l'est par défaut) | Titre, description, date d'ouverture si elle est à venir, date de clôture (« Clôture à l'événement, au plus tard le … » pour les paris à l'événement), lien vers le pari. Les paris publiés dans les 10 minutes sont dans le même email |
 | Récapitulatif | Chaque dimanche à 18 h, heure de Paris | Les paris ouverts où il manque une réponse au joueur : pas encore parié, ou un nom ajouté au pari depuis sa réponse. « Mon vote » n'y figure pas. Un joueur à qui il ne manque rien ne reçoit rien |
 
 - La case n'apparaît que sur un pari jamais publié. Republier ou corriger un pari publié n'envoie rien.
@@ -433,15 +477,16 @@ Ils sont recalculés en permanence et deviennent définitifs quand tous les pari
 | Le Pile-Poil | Le plus de nombres de parrainages exacts |
 | Le Duelliste | Le plus de duels gagnés |
 | Le Kamikaze | Le plus de réponses sur des probabilités de moins de 10 % |
-| La Girouette | Le plus de paris modifiés avant la clôture |
+| La Girouette | Le plus de changements d'avis avant la clôture, tous paris confondus |
 | Le Mouton | Le plus souvent du même avis que la majorité, sur les paris à un seul choix |
-| Le Retardataire | Le plus de paris posés dans la dernière heure avant la clôture |
+| Le Retardataire | Le plus de paris dont la dernière réponse a été donnée dans l'heure avant la clôture |
+| La Coupe du gros tricheur | Le plus de paris avec au moins une réponse enregistrée après la clôture effective (date de clôture actuelle du pari), hors « Mon vote ». En cas d'égalité, celui dont une réponse tardive aurait rapporté plus que la réponse qui compte passe devant. Un pari rouvert jusqu'à une date future ne compte plus |
 
 ## Cas particuliers
 
-**Un retrait ou une déclaration saisis par erreur ont clos un pari.** La clôture ne peut pas être annulée, car les paris de tout le monde ont été dévoilés. C'est pour cela qu'une confirmation est demandée avant. Corrige le tableau : le résultat est recalculé. Si plus aucun retrait, ou plus aucune déclaration, ne tombe entre l'ouverture et la clôture du pari, la bonne réponse devient « Personne avant la clôture ».
+**Un retrait ou une déclaration saisis par erreur ont clos un pari.** Les paris de tout le monde ont été dévoilés dès la clôture : c'est pour cela qu'une confirmation est demandée avant. Corrige le tableau : le résultat est recalculé. Pour laisser les joueurs parier de nouveau, rouvre ensuite le pari (voir [Rouvrir un pari clos par erreur](#rouvrir-un-pari-clos-par-erreur)). Si plus aucun retrait, ou plus aucune déclaration, ne tombe entre l'ouverture et la clôture du pari, la bonne réponse devient « Personne avant la clôture ».
 
-**Un candidat annonce son retrait puis se ravise.** Efface sa date de retrait et remets-le en « Déclaré ». Le pari « Le prochain qui se désiste » qu'il a clos le reste, avec le résultat calculé comme ci-dessus. Pour continuer à jouer, crée un nouveau pari « Le prochain qui se désiste » : il partira des candidats en lice à sa date d'ouverture.
+**Un candidat annonce son retrait puis se ravise.** Efface sa date de retrait et remets-le en « Déclaré ». Le pari « Le prochain qui se désiste » qu'il a clos le reste, avec le résultat calculé comme ci-dessus. Pour continuer à jouer, relance le pari en nouvelle manche depuis sa page Résultat : la nouvelle manche part des candidats en lice à sa date d'ouverture.
 
 **Un candidat doit disparaître du tableau.** Il ne peut être supprimé que s'il ne figure dans aucun pari où des joueurs ont parié. Sinon, passe-le en « Retiré ». S'il s'agit de paris de test : efface les paris des joueurs sur ce pari, ou fais la remise à zéro des tests (voir ci-dessous), puis supprime le candidat.
 

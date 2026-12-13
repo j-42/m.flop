@@ -174,6 +174,12 @@ function preparerRecap(app) {
 }
 
 // ---------- Contenu ----------
+// Paris « Le prochain qui… » : ils se closent à l'événement ; leur date est une date limite.
+function clotureTexte(p) {
+  const lien = (p.config || {}).lien;
+  const t = quand(jeu().dateMs(p.cloture));
+  return ["desistement", "candidature", "entartage"].indexOf(lien) >= 0 ? "Clôture à l’événement, au plus tard le " + t + "." : "Clôture le " + t + ".";
+}
 function gabarit(titre, intro, blocs, piedHtml, piedTexte) {
   const html = '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>' +
     '<body style="margin:0;padding:0;background:#f4f1ea;font-family:Arial,Helvetica,sans-serif;color:#1f2340">' +
@@ -216,7 +222,7 @@ function contenu(app, rec, user, maintenant) {
       const lignes = [];
       if (p.description) lignes.push(p.description.length > 280 ? p.description.slice(0, 277) + "…" : p.description);
       if (lib.dateMs(p.ouverture) > maintenant) lignes.push("Ouvre le " + quand(lib.dateMs(p.ouverture)) + ".");
-      lignes.push("Clôture le " + quand(lib.dateMs(p.cloture)) + ".");
+      lignes.push(clotureTexte(p));
       return { titre: p.titre, lignes: lignes, lien: lienPari(p.id) };
     });
     sujet = paris.length === 1 ? "Nouveau pari : " + paris[0].titre : paris.length + " nouveaux paris sur " + NOM_JEU;
@@ -229,7 +235,7 @@ function contenu(app, rec, user, maintenant) {
       const lignes = [x.nouveaux.length
         ? "Ajouté depuis ta réponse : " + x.nouveaux.join(", ") + "."
         : "Tu n’as pas encore parié."];
-      lignes.push("Clôture le " + quand(lib.dateMs(x.pari.cloture)) + ".");
+      lignes.push(clotureTexte(x.pari));
       return { titre: x.pari.titre, lignes: lignes, lien: lienPari(x.pari.id) };
     });
     sujet = NOM_JEU + " : " + (attente.length === 1 ? "1 pari t’attend" : attente.length + " paris t’attendent");

@@ -1,6 +1,6 @@
 # Notes techniques de Monsieur Flop
 
-État au 4 décembre 2026. Ce document décrit l'architecture et les règles de fonctionnement du code. Le déploiement et la personnalisation sont dans le [README](README.md). Le fonctionnement vu de l'administrateur est dans le [guide d'administration](guide-admin.md).
+État au 13 décembre 2026. Ce document décrit l'architecture et les règles de fonctionnement du code. Le déploiement et la personnalisation sont dans le [README](README.md). Le fonctionnement vu de l'administrateur est dans le [guide d'administration](guide-admin.md).
 
 ## 1. Objet
 
@@ -37,7 +37,7 @@ pb_public/
   config.js             Réglages modifiables sans toucher au code (nom, sous-titre, grades, textes des étapes)
   guide-admin.md        Copie du guide d'administration, affichée dans l'onglet Guide
 _custom_media/           Archive personnelle, non utilisée par l'application ni copiée dans l'image
-tests/                  Scénario de test des routes
+tests/                  Scripts de test : routes (scenario_api.py) et partie complète (parcours_complet.py)
 guide-admin.md          Guide d'administration (identique à pb_public/guide-admin.md)
 ```
 
@@ -80,7 +80,7 @@ Les relations de `pronos`, `historique` et `duels` vers `paris` et `users` sont 
 | `date_declaration`, `date_retrait` | Jour au format `AAAA-MM-JJ`, heure de Paris |
 | `rallie_a` | Identifiant du candidat soutenu après un retrait |
 | `parrainages` | Nombre de parrainages validés |
-| `cote_parrainages` | Cote du pari des 500 signatures, de 1 à 99 |
+| `cote_parrainages` | Probabilité d'avoir les 500 signatures, de 1 à 99 : seuil de `parrainages_nb` (`config.cote_min`) et cotes de l'ancien pari `parrainages` |
 | `intention_t1`, `intention_t2` | Moyenne des sondages, en % |
 | `score_t1`, `score_t2` | Résultat officiel, en % des exprimés |
 
@@ -110,21 +110,21 @@ L'enregistrement d'une clé est créé au premier ajout. Les fichiers des collec
 
 ### 5.4 Types de paris et formats JSON
 
-Une option : `{ id, label, pct }`. `pct` est la probabilité en %, ou `null` quand le type n'en a pas. Les identifiants d'options des paris reliés sont les identifiants des candidats. Options spéciales : `x_blanc`, `x_abstention`, `x_personne`.
+Une option : `{ id, label, pct, ajoute? }` (`ajoute` : date ISO d'un ajout après les premiers paris, 8.8). `pct` est la probabilité en %, ou `null` quand le type n'en a pas. Les identifiants d'options des paris reliés sont les identifiants des candidats. Options spéciales : `x_blanc`, `x_abstention`, `x_personne`.
 
 | Type | Réponse d'un joueur | Résultat |
 |---|---|---|
 | `choix` | `{ option }`, ou `{ libre }` pour « Le prochain qui se présente » | `{ option, ex_aequo?, noms? }` |
-| `oui_non` | `{ reponses: { id: "oui" ou "non" } }` | `{ oui: [ids] }` |
+| `oui_non` | `{ reponses: { id: "oui" ou "non" } }` | `{ oui: [ids], retires? }` |
 | `classement` | `{ ordre: [ids] }` | `{ ordre: [ids] }` |
 | `estimation` | `{ valeur }` | `{ valeur }` |
 | `scores` | `{ valeurs: { id: % } }` | `{ valeurs: { id: % } }` |
 | `vote` | `{ vais?, voudrais?, vais_libre?, voudrais_libre? }` | `{ pourcentages }` (affichage, sans points) |
-| `nombres` | `{ valeurs: { id: nombre } }` | `{ valeurs: { id: nombre } }` |
+| `nombres` | `{ valeurs: { id: nombre } }` | `{ valeurs: { id: nombre }, retires? }` |
 | `ralliements` | `{ choix: { id: issue }, rallies: { id: id } }` | `{ issues, rallies }` |
 | `top` | `{ ordre, valeurs }` | `{ ordre, valeurs }` |
 
-`config` porte les barèmes (`pente`, `places`, `bonus_pile`, `pts_*`, `points_fixes`, `pct_ajout`…) et, pour un pari relié, `lien` (section 8.3). La validation et les valeurs par défaut sont dans `normaliserPari`, `normaliserReponse` et `normaliserResultat` (`jeu_lib.js`).
+`config` porte les barèmes (`pente`, `places`, `bonus_pile`, `pts_*`, `points_fixes`, `points_libre`, `pct_ajout`, `cote_min`…), les noms écrits validés par l'admin (`libres_valides`) et, pour un pari relié, `lien` (section 8.3). Une nouvelle manche porte aussi `manche` (2 et plus) et `suite_de` (identifiant du pari relancé), conservés par `normaliserPari` (8.5). La validation et les valeurs par défaut sont dans `normaliserPari`, `normaliserReponse` et `normaliserResultat` (`jeu_lib.js`).
 
 ## 6. Serveur : routes
 
@@ -145,6 +145,10 @@ Toutes les routes sont dans `main.pb.js`. Les routes joueur exigent un compte co
 | `GET /api/jeu/medias` | Public : adresses de l'image d'accueil, des morceaux de musique (liste), des sons « Valider » et des sons par bord |
 | `POST admin/pari` | Créer ou modifier un pari. `prevenir: true` à la première publication : annonce par email (`annoncerPari`), réponse `annonces` = nombre de joueurs prévenus |
 | `POST admin/clore` | Clôture anticipée, à maintenant ou à une date passée |
+| `POST admin/libres-valider` | Noms écrits par les joueurs reconnus comme le gagnant de « Le prochain qui se présente » (`config.libres_valides`), puis recalcul des points |
+| `POST admin/regles-duels` | `{ gain, perte }` : points du gagnant et du perdant d'un duel (`reglages.duels`) |
+| `GET admin/journal?pari=` | Journal des réponses d'un pari : `{ cloture, joueurs: [{ joueur, pseudo, reponses }] }`, chaque réponse avec `le`, `reponse`, `statut` (`journalReponses`, 8.5) |
+| `POST admin/relancer` | `{ pari }` : crée la manche suivante en brouillon d'un pari résolu « à l'événement » (`relancerPari`, 8.5). Réponse `{ id, titre, ouverture, cloture, repris, aRefaire, evenement }` |
 | `POST admin/calendrier` | `{ dates, estimees }` : enregistre le calendrier ; `{ defaut: true }` : revient aux dates par défaut. Ne modifie aucun pari |
 | `POST admin/rouvrir` | `{ pari, cloture }` : rouvre un pari clos ou résolu jusqu'à une date future ; retire résultat et points, rétablit la dernière réponse de chaque joueur depuis `historique` (`rouvrir`) |
 | `POST admin/resoudre`, `POST admin/annuler-resultat` | Résultat d'un pari non relié ou de l'entartage |
@@ -192,10 +196,10 @@ Autres éléments de `main.pb.js` :
 ### 8.2 Points
 
 - Bonne réponse à un pari à cote : `pointsProba(pct)` = `round(1000 / pct)`, plafonné à `PLAFOND_POINTS` (300). Une cote est bornée entre 1 et 99 %.
-- Paris sans cote (désistement, candidature, entartage) : `config.points_fixes`.
+- Paris sans cote (désistement, candidature, entartage) : `config.points_fixes` (100 par défaut, posé par `normaliserPari`) ; nom écrit : `pointsLibre`.
 - Estimations, scores, nombres, ralliements, top : barèmes de proximité décrits dans `pointsBruts`.
 - Points finaux : `round(pointsBruts × coef)`. `recalculerPoints` recalcule tous les pronos d'un pari ; tout changement de résultat passe par lui.
-- Paris des parrainages (liens marqués `sansRetires` : `parrainages`, `parrainages_nb`) : un candidat retiré au plus tard à la fin des parrainages du calendrier (`retireAvantFinParrainages` ; « Retiré » sans date : depuis toujours) ne compte pas. Retiré après, avec 500 parrainages ou plus : compté comme officiel (`officielsParrainages`, aussi pour `nb_officiels`). Le résultat porte `retires` (`idsRetires`), que `normaliserResultat` garde et que `pointsBruts` saute (oui/non, nombres) ; le Boulet l'exclut du calcul. Au moment de parier, `sansReponsesRetires` enlève les réponses sur un retiré (oui/non, nombres) ou refuse le choix. Côté client : `retireIgnore`, champs désactivés et mention « Retiré, ne compte pas ». Réponses de `parrainages_nb` : `enLiceDepuisOuverture` (en lice à l'ouverture, plus les déclarés depuis, jusqu'à la clôture), filtrés par la cote des 500 signatures ≥ `config.cote_min` (`coteMinParrainages`, 10 % par défaut, 0 = pas de filtre), avec `ajoutsOuverts` pour qu'un nom s'ajoute après les premiers paris. Dans un pari à cotes saisies (`cotesManuelles`) déjà publié, un nom ajouté prend `config.pct_ajout` (5 % par défaut). Le lien `boulet_parrainages` est supprimé (migration `1700000600`).
+- Paris des parrainages (liens marqués `sansRetires` : `parrainages`, `parrainages_nb`) : un candidat retiré au plus tard à la fin des parrainages du calendrier (`retireAvantFinParrainages` ; « Retiré » sans date : depuis toujours) ne compte pas. Retiré après, avec 500 parrainages ou plus : compté comme officiel (`officielsParrainages`, aussi pour `nb_officiels`). Le résultat porte `retires` (`idsRetires`), que `normaliserResultat` garde et que `pointsBruts` saute (oui/non, nombres). Au moment de parier, `sansReponsesRetires` enlève les réponses sur un retiré (oui/non, nombres) ou refuse le choix. Côté client : `retireIgnore`, champs désactivés et mention « Retiré, ne compte pas ». Réponses de `parrainages_nb` : `enLiceDepuisOuverture` (en lice à l'ouverture, plus les déclarés depuis, jusqu'à la clôture), filtrés par la cote des 500 signatures ≥ `config.cote_min` (`coteMinParrainages`, 10 % par défaut, 0 = pas de filtre), avec `ajoutsOuverts` pour qu'un nom s'ajoute après les premiers paris. Dans un pari à cotes saisies (`cotesManuelles`) déjà publié, un nom ajouté prend `config.pct_ajout` (5 % par défaut). Le lien `boulet_parrainages` est supprimé (migration `1700000600`).
 - Duel : un par joueur et par pari. Le vainqueur, celui qui a le plus de points sur ce pari, gagne `gain` points ; le perdant perd `perte` points. Les deux valeurs viennent de `reglages`, clé `duels` (`lireReglesDuels`, 20 et 0 par défaut), réglées par la route `admin/regles-duels` et envoyées au client dans `etat.reglesDuels`. Elles s'appliquent à tous les duels, car le classement est recalculé à chaque appel. Un duel est annulé si l'un des deux n'a pas parié.
 - Classement, grades et trophées : `classementComplet` et `calculerTrophees`. Les grades et leurs seuils sont dans `config.js`.
 - Le texte des règles affiché aux joueurs (page Règles, `app.js`) doit décrire ces calculs.
@@ -218,7 +222,7 @@ Règles :
 - `synchroniserParis(app, resolutionSeule)` met à jour les options des paris reliés non résolus, puis résout ceux qui sont clos et dont le tableau donne un résultat. Un pari relié résolu dont le tableau ne donne plus de résultat (case décochée) repasse en `publie`, sans résultat, et ses points retombent à 0. Elle tourne après chaque enregistrement du tableau, chaque création ou modification de pari relié, chaque clôture, et toutes les 10 minutes.
 - Figement (`optionsReliees`) : dès qu'un prono existe, les options et les cotes ne changent plus. Seuls les types `oui_non` et `vote`, et les liens `ajoutsOuverts`, acceptent de nouvelles réponses tant que le pari est ouvert.
 - Candidats du 1er tour : les `officiel` ; tant qu'il n'y en a aucun et que la liste officielle n'est pas cochée, les `declare`. Finalistes : les deux meilleurs `score_t1` parmi eux.
-- `desistement` et `candidature` se clôturent d'eux-mêmes au premier événement entre l'ouverture et la clôture. Sans événement à la clôture, le résultat est `x_personne`. Pour `candidature` (`nomsLibres`), tout candidat du tableau compte, pas seulement les réponses du pari ; le résultat porte aussi `noms`, les noms des gagnants. Le joueur peut répondre `{ libre: "nom" }` : juste si son `slug` correspond à un nom de `resultat.noms` ou de `config.libres_valides` (validés par l'admin, route `admin/libres-valider`), pour `config.points_libre` points (le double des points fixes par défaut). L'enregistrement du tableau demande une confirmation (`impactsTableau`, réponse `aConfirmer`) quand une saisie va clore un pari ouvert.
+- `desistement` et `candidature` se clôturent d'eux-mêmes au premier événement entre l'ouverture et la clôture (`premierEvenement`). Les dates sont des jours : un événement compte s'il tombe le jour de l'ouverture ou après (`t + 1 jour > ouverture`). Pour `desistement`, un candidat retiré le jour d'ouverture n'est déjà plus dans les options (`enLiceA`), sauf dans une nouvelle manche (8.5). Sans événement à la clôture, le résultat est `x_personne`. Pour `candidature` (`nomsLibres`), tout candidat du tableau compte, pas seulement les réponses du pari ; le résultat porte aussi `noms`, les noms des gagnants. Le joueur peut répondre `{ libre: "nom" }` : juste si son `slug` correspond à un nom de `resultat.noms` ou de `config.libres_valides` (validés par l'admin, route `admin/libres-valider`), pour `config.points_libre` points (le double des points fixes par défaut). L'enregistrement du tableau demande une confirmation (`impactsTableau`, réponse `aConfirmer`) quand une saisie va clore un pari ouvert.
 
 ### 8.4 Enregistrement du tableau et contrôles
 
@@ -236,7 +240,20 @@ Les mêmes contrôles existent côté client pour l'affichage pendant la saisie 
 
 ### 8.5 Clôture anticipée et rembobinage
 
-`clore(app, pari, date)` avance la clôture à maintenant ou à une date passée. `rembobiner` remplace alors chaque prono posé après la nouvelle clôture par la dernière réponse de `historique` antérieure à cette date, ou le supprime s'il n'y en a pas. Avancer la date de clôture dans `admin/pari` déclenche le même rembobinage.
+`clore(app, pari, date)` avance la clôture à maintenant ou à une date passée. `rembobiner` remplace alors chaque prono posé après la nouvelle clôture par la dernière réponse de `historique` antérieure à cette date, ou le supprime s'il n'y en a pas. Le même rembobinage a lieu quand `admin/pari` avance la clôture à une date passée, et quand un enregistrement du tableau confirmé clôt un pari à la date d'un retrait ou d'une déclaration.
+
+Trophée `tricheur` (Coupe du gros tricheur, `calculerTrophees`) : `GET /api/jeu/classement` passe `historique` à `classementComplet`. Compte, par joueur, les paris clos ou résolus (hors `vote`) ayant une entrée d'`historique` non vide postérieure à `cloture` ; départage par le nombre de ces paris où une réponse tardive aurait rapporté plus (`calculerPoints`) que le prono retenu.
+
+`journalReponses(entrees, cloture)` classe les entrées de `historique` d'un joueur sur un pari : `compte` (dernière au plus tard à la clôture), `remplacee`, `apres` (après la clôture), `retire` (retrait du pari). `GET /api/jeu/etat` l'envoie pour le joueur connecté dans `monHistorique` ; `admin/journal` le donne pour tous les joueurs.
+
+Paris « à l'événement » : liens `desistement`, `candidature`, `entartage` (`LIENS_RELANCABLES`). La clôture reste une date ordinaire, date limite ; l'interface (`aLEvenement`, `clotureEvenement`) et les emails (`clotureTexte`) affichent « Clôture à l'événement, au plus tard le … », sans compte à rebours.
+
+`relancerPari(app, pari)` : pari résolu seulement, une seule manche suivante par pari (refus si un pari a `config.suite_de` égal à son identifiant).
+
+- Ouverture : début du jour suivant le jour de clôture (heure de Paris). Clôture : `fin_parrainages` (candidature), `premier_tour` (désistement) ou `second_tour` (entartage) du calendrier ; ouverture + 30 jours si cette date tombe moins d'une heure après `max(maintenant, ouverture)`.
+- Options : `optionsReliees` calculé à ouverture − 1 ms, pour qu'un retrait ou une déclaration du jour d'ouverture soit encore dans la liste et puisse résoudre la manche.
+- Événement déjà présent dans le tableau entre l'ouverture et maintenant : clôture à `max(date de l'événement, ouverture + 1 min)`.
+- Réponses : la réponse en vigueur à la clôture de la manche source est copiée (`normaliserReponse`), avec `parie_le` et une entrée `historique` à la date d'ouverture. Les réponses sur le gagnant (`option`, `ex_aequo`, noms validés) ne sont pas reprises, sauf pour `entartage`. Création du pari, des pronos et de l'historique dans une transaction.
 
 ### 8.6 Cotes calculées
 
@@ -297,7 +314,7 @@ Le texte de la page Règles (`app.js`), le guide d'administration et le README d
 
 ## 12. Tests
 
-`tests/parcours_complet.py` joue tout le jeu dans le temps (campagne, parrainages, deux tours, duels, corrections de l'admin, pubs, médias, guildes, remise à zéro) et vérifie les points obtenus. `tests/scenario_api.py` vérifie de bout en bout les routes principales sur une instance locale vierge : comptes et invitations, droits, pari, clôture, résultat, points, nettoyage, contrôles du tableau, médias, calendrier, file des emails (préférences, annonce, regroupement, récapitulatif, désabonnement ; l'envoi SMTP lui-même n'est pas testé). Mode d'emploi dans [tests/LISEZMOI.md](tests/LISEZMOI.md). Il n'y a pas de test automatisé de l'interface. Les vérifications visuelles se font dans un navigateur, sur ordinateur et sur téléphone.
+`tests/parcours_complet.py` joue tout le jeu dans le temps (campagne, parrainages, deux tours, duels, corrections de l'admin, pubs, médias, guildes, remise à zéro) et vérifie les points obtenus. `tests/scenario_api.py` vérifie de bout en bout les routes principales sur une instance locale vierge : comptes et invitations, droits, pari, clôture, résultat, points, nettoyage, contrôles du tableau, médias, calendrier, joueur hors calcul de sa guilde, journal des réponses, relance d'un pari en nouvelle manche, trophée du tricheur, file des emails (préférences, annonce, regroupement, récapitulatif, désabonnement ; l'envoi SMTP lui-même n'est pas testé). Mode d'emploi dans [tests/LISEZMOI.md](tests/LISEZMOI.md). Il n'y a pas de test automatisé de l'interface. Les vérifications visuelles se font dans un navigateur, sur ordinateur et sur téléphone.
 
 ## 13. Conventions
 

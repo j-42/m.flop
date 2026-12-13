@@ -15,7 +15,7 @@ Monsieur Flop est un jeu de pronostics sur la présidentielle 2027, construit su
 - Une évolution du schéma passe par une nouvelle migration numérotée et idempotente. Ne pas modifier une migration existante.
 - Les valeurs partagées entre `jeu_lib.js` et `app.js` (`LIENS`, `ETAPE_DES_LIENS`, `BORDS`, `PLAFOND_POINTS`) se modifient des deux côtés.
 - Une seule source par donnée. Les résultats des parrainages et des deux tours viennent uniquement du tableau des candidats.
-- Toute règle de calcul modifiée se répercute dans la page Règles (`app.js`), le guide d'administration (deux copies identiques : `guide-admin.md` et `pb_public/guide-admin.md`) et le README si besoin.
+- Toute règle de calcul modifiée se répercute dans la page Règles (`app.js`), le guide d'administration (deux copies identiques : `guide-admin.md` et `pb_public/guide-admin.md`) le README et `tests/LISEZMOI.md` si besoin. Toute route ou structure de données modifiée se répercute dans `NOTES-TECHNIQUES.md` et dans les tests.
 - Fichiers en UTF-8, fins de ligne LF. Code, commentaires et interface en français ; libellés explicites et factuels.
 - Aucune ressource externe dans l'interface : la politique de sécurité du contenu l'interdit.
 - Le dossier `_custom_media/` est une archive personnelle : l'application ne l'utilise pas et il n'est pas copié dans l'image. Ne pas le modifier sans demande. Image d'accueil, musique, sons et pubs sont gardés dans PocketBase et gérés depuis l'administration (collections `medias` et `guildes`).
@@ -23,5 +23,5 @@ Monsieur Flop est un jeu de pronostics sur la présidentielle 2027, construit su
 ## Vérifier
 
 - Syntaxe : `node --check pb_hooks/main.pb.js pb_public/app.js` et `node -e "require('./pb_hooks/jeu_lib.js')"`.
-- Routes : `tests/scenario_api.py` sur une instance locale vierge (voir `tests/LISEZMOI.md`).
+- Routes : `tests/scenario_api.py`, puis `tests/parcours_complet.py`, chacun sur une instance locale vierge (voir `tests/LISEZMOI.md`).
 - Interface : contrôle dans un navigateur, sur ordinateur et sur téléphone.

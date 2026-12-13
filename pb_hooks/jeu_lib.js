@@ -659,6 +659,9 @@ function normaliserPari(b) {
     config.pente = Number(String(cfg.pente || 10).replace(",", "."));
     if (!isFinite(config.pente) || config.pente <= 0) throw erreur("Les points perdus par point d'écart doivent être positifs.");
   }
+  // Nouvelle manche d'un pari « Le prochain qui… » (relancerPari) : numéro et pari d'origine, gardés.
+  if (cfg.manche !== undefined && isFinite(Number(cfg.manche)) && Number(cfg.manche) >= 2) config.manche = Math.round(Number(cfg.manche));
+  if (cfg.suite_de) config.suite_de = String(cfg.suite_de).slice(0, 30);
   // Pari relié au tableau des candidats : ses réponses, ses cotes et son résultat en viennent.
   if (cfg.lien) {
     const lien = LIENS[cfg.lien];
@@ -1011,7 +1014,7 @@ function calendrierParDefaut(app) {
   return lireCalendrier(app);
 }
 
-function classementComplet(joueurs, guildes, paris, pronos, duels, regles) {
+function classementComplet(joueurs, guildes, paris, pronos, duels, regles, historique) {
   const gain = regles ? regles.gain : BONUS_DUEL;
   const perte = regles ? regles.perte : PERTE_DUEL;
   const maintenant = Date.now();
@@ -1120,7 +1123,7 @@ function classementComplet(joueurs, guildes, paris, pronos, duels, regles) {
     });
   });
 
-  const trophees = calculerTrophees(joueurs, listeJoueurs, paris, parisParId, pronos, bilanDuels, maintenant);
+  const trophees = calculerTrophees(joueurs, listeJoueurs, paris, parisParId, pronos, bilanDuels, maintenant, historique || []);
   // Le bonus des duels a déjà été ajouté aux totaux, plus haut.
   const termine = paris.length > 0 && paris.every((p) => p.statut === "resolu" || p.statut === "brouillon") &&
     paris.some((p) => p.phase === "second_tour" && p.statut === "resolu");
@@ -1144,7 +1147,7 @@ function meilleurs(valeurs, joueursParId, sens, minimum) {
   return { gagnants: gagnants, valeur: meilleur };
 }
 
-function calculerTrophees(joueurs, listeJoueurs, paris, parisParId, pronos, bilanDuels, maintenant) {
+function calculerTrophees(joueurs, listeJoueurs, paris, parisParId, pronos, bilanDuels, maintenant, historique) {
   const joueursParId = {};
   joueurs.forEach((j) => { joueursParId[j.id] = j; });
   const actifs = {};
@@ -1254,6 +1257,31 @@ function calculerTrophees(joueurs, listeJoueurs, paris, parisParId, pronos, bila
     }
   });
 
+  // Coupe du gros tricheur : paris clos où le joueur a enregistré au moins une réponse après la clôture
+  // effective (date de clôture actuelle du pari), hors « Mon vote ». Départage : nombre de ces paris où
+  // une réponse tardive aurait rapporté plus que la réponse qui compte.
+  const tricheur = {};
+  const tricheurJuste = {};
+  const pronoDe = {};
+  pronos.forEach((pr) => { pronoDe[pr.joueur + "|" + pr.pari] = pr; });
+  const tardives = {};
+  historique.forEach((h) => {
+    const p = parisParId[h.pari];
+    if (!p || p.type === "vote" || !h.reponse) return;
+    const etat = etatPari(p, maintenant);
+    if (etat !== "clos" && etat !== "resolu") return;
+    if (dateMs(h.le) <= dateMs(p.cloture)) return;
+    const k = h.joueur + "|" + h.pari;
+    (tardives[k] = tardives[k] || { joueur: h.joueur, pari: p, reponses: [] }).reponses.push(h.reponse);
+  });
+  Object.keys(tardives).forEach((k) => {
+    const x = tardives[k];
+    tricheur[x.joueur] = (tricheur[x.joueur] || 0) + 1;
+    if (x.pari.statut !== "resolu" || !x.pari.resultat) return;
+    const retenue = pronoDe[k] ? calculerPoints(x.pari, pronoDe[k].reponse, x.pari.resultat) : 0;
+    if (x.reponses.some((r) => calculerPoints(x.pari, r, x.pari.resultat) > retenue)) tricheurJuste[x.joueur] = (tricheurJuste[x.joueur] || 0) + 1;
+  });
+
   const t = [];
   const ajouter = (cle, nom, description, res, detail) => {
     t.push({ cle: cle, nom: nom, description: description, gagnants: res.gagnants, valeur: res.valeur, detail: res.valeur === null ? "" : detail(res.valeur) });
@@ -1262,27 +1290,36 @@ function calculerTrophees(joueurs, listeJoueurs, paris, parisParId, pronos, bila
 
   ajouter("champion", "Le Champion", "Le plus de points au classement général.",
     auMoinsUnResolu ? meilleurs(champion, joueursParId, "max") : { gagnants: [], valeur: null }, (v) => pluriel(v, "point"));
-  ajouter("boulet", "Le Boulet d’or", "Le moins de points au classement général.",
+  ajouter("boulet", "Le Boulet d’or", "Le moins de points au classement général, parmi les joueurs qui ont parié.",
     auMoinsUnResolu ? meilleurs(boulet, joueursParId, "min") : { gagnants: [], valeur: null }, (v) => pluriel(v, "point"));
   ajouter("decu", "Le Grand Déçu", "Son candidat de cœur du 1er tour a fait le plus petit score.",
     meilleurs(decu, joueursParId, "min"), (v) => String(v).replace(".", ",") + " % pour son candidat de cœur");
   ajouter("visionnaire", "Le Visionnaire", "A trouvé la bonne réponse la moins probable.",
     meilleurs(visionnaire, joueursParId, "min"), (v) => "bonne réponse donnée à " + v + " %");
-  ajouter("sniper", "Le Sniper", "Le plus de points sur les paris d’estimation et de scores.",
+  ajouter("sniper", "Le Sniper", "Le plus de points sur les paris d’estimation, de scores et de nombres de parrainages.",
     meilleurs(sniper, joueursParId, "max", 1), (v) => pluriel(v, "point"));
   ajouter("duelliste", "Le Duelliste", "Le plus de duels gagnés.",
     meilleurs(Object.keys(bilanDuels).reduce((o, id) => { o[id] = bilanDuels[id].gagnes; return o; }, {}), joueursParId, "max", 1),
     (v) => pluriel(v, "duel") + " " + (v > 1 ? "gagnés" : "gagné"));
   ajouter("kamikaze", "Le Kamikaze", "Le plus de réponses sur des probabilités de moins de 10 %.",
     meilleurs(kamikaze, joueursParId, "max", 1), (v) => pluriel(v, "réponse"));
-  ajouter("girouette", "La Girouette", "Le plus de paris modifiés avant la clôture.",
+  ajouter("girouette", "La Girouette", "Le plus de changements d’avis avant la clôture, tous paris confondus.",
     meilleurs(girouette, joueursParId, "max", 1), (v) => pluriel(v, "modification"));
   ajouter("mouton", "Le Mouton", "Le plus souvent du même avis que la majorité du groupe.",
     meilleurs(mouton, joueursParId, "max", 1), (v) => v + " fois");
   ajouter("pile_poil", "Le Pile-Poil", "Le plus de nombres de parrainages trouvés tout pile.",
     meilleurs(pilePoil, joueursParId, "max", 1), (v) => pluriel(v, "nombre") + " tout pile");
-  ajouter("retardataire", "Le Retardataire", "Le plus de paris posés dans la dernière heure avant la clôture.",
+  ajouter("retardataire", "Le Retardataire", "Le plus de paris dont la dernière réponse a été donnée dans l’heure avant la clôture.",
     meilleurs(retardataire, joueursParId, "max", 1), (v) => pluriel(v, "pari"));
+
+  const triche = meilleurs(tricheur, joueursParId, "max", 1);
+  let justes = 0;
+  if (triche.gagnants.length) {
+    justes = Math.max.apply(null, triche.gagnants.map((g) => tricheurJuste[g.id] || 0));
+    triche.gagnants = triche.gagnants.filter((g) => (tricheurJuste[g.id] || 0) === justes);
+  }
+  ajouter("tricheur", "La Coupe du gros tricheur", "Le plus de paris avec une réponse enregistrée après la clôture, hors « Mon vote ».",
+    triche, (v) => pluriel(v, "pari") + (justes ? ", dont " + justes + " où la réponse tardive était meilleure" : ""));
   return t;
 }
 
@@ -2330,6 +2367,122 @@ function rembobiner(app, pariRec) {
   return n;
 }
 
+// Historique des réponses d'un joueur sur un pari, rangé par date, avec ce qui compte au regard de la clôture :
+// « compte » : la dernière réponse donnée au plus tard à la clôture (la réponse actuelle si le pari est ouvert) ;
+// « remplacee » : une réponse antérieure, remplacée ensuite ; « apres » : donnée après la clôture, ne compte pas ;
+// « retire » : le joueur a retiré son pari. Un retrait qui est la dernière action avant la clôture vaut « compte ».
+function journalReponses(entrees, cloture) {
+  const clo = dateMs(cloture);
+  const liste = entrees.slice().sort((a, b) => dateMs(a.le) - dateMs(b.le));
+  let derniere = -1;
+  liste.forEach((h, i) => { if (dateMs(h.le) <= clo) derniere = i; });
+  return liste.map((h, i) => ({
+    le: h.le,
+    reponse: h.reponse,
+    statut: dateMs(h.le) > clo ? "apres" : i === derniere ? (h.reponse ? "compte" : "retire") : h.reponse ? "remplacee" : "retire",
+  }));
+}
+
+// ---------- Paris « Le prochain qui… » : relance en nouvelle manche ----------
+// Désistement, candidature, entartage. Le pari doit avoir son résultat. La nouvelle manche, en brouillon :
+// - ouvre le lendemain du jour de clôture de la manche précédente (un événement du même jour était un ex æquo) ;
+// - se clôt par défaut à la fin des parrainages (candidature), au 1er tour (désistement) ou au 2nd tour (entartage) ;
+//   si le tableau contient déjà un événement entre son ouverture et maintenant, elle se clôt à cet événement ;
+// - reprend la réponse de chaque joueur à la clôture, si elle est encore proposée et n'était pas gagnante
+//   (sauf l'entartage : on peut être entarté deux fois). Réponses reprises datées de l'ouverture, dans l'historique.
+const LIENS_RELANCABLES = ["desistement", "candidature", "entartage"];
+function relancerPari(app, pariRec) {
+  const p = pariDepuisRecord(pariRec);
+  const lien = LIENS[(p.config || {}).lien];
+  if (!lien || LIENS_RELANCABLES.indexOf(p.config.lien) < 0) throw erreur("Seuls les paris « Le prochain qui se désiste », « Le prochain qui se présente » et « Le prochain entarté » se relancent.");
+  if (p.statut !== "resolu") throw erreur("Ce pari n’a pas encore son résultat : il faut connaître le gagnant pour savoir quelles réponses reprendre.");
+  const suite = app.findRecordsByFilter("paris", "id != ''", "", 0, 0).map(pariDepuisRecord)
+    .find((x) => x.config && x.config.suite_de === p.id);
+  if (suite) throw erreur("Ce pari a déjà une manche suivante : « " + suite.titre + " ». Relance plutôt celle-là une fois son résultat connu.");
+  const maintenant = Date.now();
+  const res = p.resultat || {};
+  const gagnants = res.option ? [res.option].concat(res.ex_aequo || []) : [];
+  const nomsGagnants = (res.noms || []).concat((p.config || {}).libres_valides || []).map(slug);
+  const garderGagnants = p.config.lien === "entartage";
+
+  // Dates.
+  const cloSource = dateMs(p.cloture);
+  const ouverture = debutJourParis(aujourdhuiParis(cloSource)) + 86400000;
+  const cal = lireCalendrier(app).dates;
+  const defaut = { candidature: cal.fin_parrainages, desistement: cal.premier_tour, entartage: cal.second_tour }[p.config.lien];
+  let cloture = dateMs(defaut);
+  if (!cloture || cloture <= Math.max(maintenant, ouverture) + 3600000) cloture = Math.max(maintenant, ouverture) + 30 * 86400000;
+
+  // Manche et titre.
+  const manche = (Number(p.config.manche) || 1) + 1;
+  const base = String(p.titre).replace(/\s*\(\d+(e|re) manche\)\s*$/, "");
+  const config = {};
+  ["lien", "points_fixes", "points_libre", "pct_ajout"].forEach((k) => { if (p.config[k] !== undefined) config[k] = p.config[k]; });
+  config.manche = manche;
+  config.suite_de = p.id;
+
+  const ctx = contexteTableau(app);
+  // Réponses calculées juste avant l'ouverture : un candidat qui se déclare ou se désiste le jour même de l'ouverture
+  // reste proposé, et son événement clôt la nouvelle manche.
+  const brouillon = { type: p.type, config: config, ouverture: new Date(ouverture - 1).toISOString(), cloture: new Date(cloture).toISOString(), options: [], statut: "brouillon" };
+  const options = optionsReliees(brouillon, ctx, 0, maintenant) || [];
+
+  // Événement déjà saisi dans le tableau après l'ouverture de la nouvelle manche : elle se clôt à cet événement.
+  let evenement = null;
+  if (lien.auto) {
+    const ids = options.map((o) => o.id);
+    ctx.candidats.forEach((c) => {
+      if ((!lien.nomsLibres && ids.indexOf(c.id) < 0) || !c[lien.auto]) return;
+      const t = debutJourParis(c[lien.auto]);
+      if (t + 86400000 <= ouverture || t > maintenant) return;
+      if (!evenement || t < evenement.t) evenement = { t: t, noms: [c.nom] };
+      else if (t === evenement.t) evenement.noms.push(c.nom);
+    });
+    // Événement le jour même de l'ouverture : clôture une minute après (la clôture doit suivre l'ouverture).
+    if (evenement) cloture = Math.max(evenement.t, ouverture + 60000);
+  }
+
+  const d = normaliserPari({
+    titre: base + " (" + manche + "e manche)", description: p.description, type: p.type, phase: p.phase,
+    ouverture: new Date(ouverture).toISOString(), cloture: new Date(cloture).toISOString(), coef: p.coef,
+    statut: "brouillon", config: config, options: options,
+  });
+  d.config.manche = manche;
+  d.config.suite_de = p.id;
+
+  const bilan = { repris: 0, aRefaire: 0 };
+  let nouveau = null;
+  app.runInTransaction((tx) => {
+    nouveau = new Record(tx.findCollectionByNameOrId("paris"));
+    ["titre", "description", "type", "phase", "ouverture", "cloture", "coef", "options", "config", "statut"].forEach((k) => nouveau.set(k, d[k]));
+    tx.save(nouveau);
+    const pariNouveau = pariDepuisRecord(nouveau);
+    const le = new Date(ouverture).toISOString();
+    tx.findRecordsByFilter("pronos", "pari = {:p}", "", 0, 0, { p: p.id }).forEach((r) => {
+      const rep = lireJSON(r, "reponse", null);
+      if (!rep) return;
+      const gagnant = (rep.option && gagnants.indexOf(rep.option) >= 0) || (rep.libre && nomsGagnants.indexOf(slug(rep.libre)) >= 0);
+      let reprise = null;
+      if (!gagnant || garderGagnants) {
+        try { reprise = normaliserReponse(pariNouveau, rep); } catch (err) { reprise = null; }
+      }
+      if (!reprise) { bilan.aRefaire++; return; }
+      const pr = new Record(tx.findCollectionByNameOrId("pronos"));
+      pr.set("joueur", r.getString("joueur"));
+      pr.set("pari", nouveau.id);
+      pr.set("reponse", reprise);
+      pr.set("points", 0);
+      pr.set("modifs", 0);
+      pr.set("parie_le", le);
+      tx.save(pr);
+      ajouterHistorique(tx, r.getString("joueur"), nouveau.id, reprise, le);
+      bilan.repris++;
+    });
+  });
+  return { id: nouveau.id, titre: d.titre, ouverture: d.ouverture, cloture: d.cloture, repris: bilan.repris, aRefaire: bilan.aRefaire,
+    evenement: evenement ? { jour: aujourdhuiParis(evenement.t + 12 * 3600000), noms: evenement.noms } : null };
+}
+
 // Rouvre un pari clos par erreur, jusqu'à une nouvelle date de clôture (dans le futur).
 // Le résultat est retiré et les points retombent à 0. Chaque joueur retrouve sa dernière réponse,
 // même donnée après la clôture fautive (le rembobinage est annulé grâce à l'historique).
@@ -2607,5 +2760,5 @@ module.exports = {
   importerCandidats, calculerCotesParrainages, derniereCandidature, coteParrainages,
   renommerDansParis, etatTableau, lireScrutin, ecrireScrutin, donneesCandidat, contexteTableau, optionsReliees, synchroniserParis, cotesAffichees, importerSondages,
   debutJourParis, aujourdhuiParis, decalageParis, lireJour, enLiceA, pressentiA, premierEvenement, pointsProximite,
-  ajouterHistorique, rembobiner, clore, impactsTableau, PERSONNE, pubsDesGuildes,
+  ajouterHistorique, rembobiner, clore, journalReponses, relancerPari, LIENS_RELANCABLES, impactsTableau, PERSONNE, pubsDesGuildes,
 };

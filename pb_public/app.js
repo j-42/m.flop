@@ -992,9 +992,10 @@
     const p = aFaire[0] || ouverts[0];
     if (!p) return "";
     const attente = aFaire.length > 1 ? aFaire.length + " paris t’attendent. " : "";
+    const evt = aLEvenement(p);
     return '<section class="prochain" aria-label="Prochaine échéance"><div><b>' + esc(p.titre) + '</b><span class="detail">' + attente +
-      (p.monProno ? "Tu as parié. Clôture le " : "Clôture le ") + esc(heure(dms(p.cloture))) + ".</span></div>" +
-      '<div class="decompte" data-cible="' + esc(p.cloture) + '" aria-label="Temps restant">' + texteDecompte(p.cloture) + "</div>" +
+      (p.monProno ? "Tu as parié. " : "") + (evt ? "Clôture " + esc(clotureEvenement(p)) : "Clôture le " + esc(heure(dms(p.cloture)))) + ".</span></div>" +
+      (evt ? "" : '<div class="decompte" data-cible="' + esc(p.cloture) + '" aria-label="Temps restant">' + texteDecompte(p.cloture) + "</div>") +
       '<a class="bouton bouton-jaune" href="#/pari/' + esc(p.id) + '">' + (p.monProno ? "Voir mon pari" : "Je parie") + "</a></section>";
   }
 
@@ -1015,7 +1016,7 @@
     ).join("") + "</ol>";
   }
 
-  const ICONES_TROPHEES = { champion: "🏆", boulet: "🪨", decu: "😭", visionnaire: "🔮", sniper: "🎯", duelliste: "⚔️", kamikaze: "💣", girouette: "🌪️", mouton: "🐑", retardataire: "⏰" };
+  const ICONES_TROPHEES = { champion: "🏆", boulet: "🪨", decu: "😭", visionnaire: "🔮", sniper: "🎯", duelliste: "⚔️", kamikaze: "💣", girouette: "🌪️", mouton: "🐑", retardataire: "⏰", tricheur: "🃏" };
   function grilleBadges(cl, moiId) {
     return '<div class="badges">' + cl.trophees.map((t) => {
       const moi = t.gagnants.some((g) => g.id === moiId);
@@ -1051,10 +1052,16 @@
     }
   }
 
+  // Paris « Le prochain qui… » : ils se closent à l'événement. Leur date de clôture reste la date limite,
+  // réglable par l'admin (et le bouton Clore ferme le pari à la main) ; les joueurs voient « à l'événement ».
+  const LIENS_EVENEMENT = ["desistement", "candidature", "entartage"];
+  function aLEvenement(p) { return LIENS_EVENEMENT.indexOf((p.config || {}).lien) >= 0; }
+  function clotureEvenement(p) { return "à l’événement, au plus tard le " + heure(dms(p.cloture)); }
+
   function itemPari(p) {
     const aFaire = p.etat === "ouvert" && !p.monProno && p.type !== "vote";
     let quand = "";
-    if (p.etat === "ouvert") quand = "Ferme " + dans(p.cloture);
+    if (p.etat === "ouvert") quand = aLEvenement(p) ? "Se clôt à l’événement" : "Ferme " + dans(p.cloture);
     else if (p.etat === "a_venir") quand = "Ouvre le " + jour(dms(p.ouverture));
     else if (p.etat === "clos") quand = "Fermé le " + court(dms(p.cloture));
     else if (p.etat === "resolu") quand = "Résultat le " + court(dms(p.resolu_le || p.cloture));
@@ -1136,6 +1143,7 @@
       html += maReponse(p);
       html += devoilement(p);
     }
+    html += blocHistorique(p);
     if (p.type !== "vote" && p.etat !== "brouillon") html += sectionDuels(p, e);
     rendre(html);
     if (p.etat === "resolu" && p.monProno && p.type !== "vote") {
@@ -1150,8 +1158,8 @@
   }
 
   function texteCalendrierPari(p) {
-    if (p.etat === "ouvert") return "Clôture le " + heure(dms(p.cloture)) + ", " + dans(p.cloture) + ". " + pluriel(p.nbParieurs, "joueur a parié", "joueurs ont parié") + ".";
-    if (p.etat === "a_venir") return "Ouverture le " + heure(dms(p.ouverture)) + ", clôture le " + heure(dms(p.cloture)) + ".";
+    if (p.etat === "ouvert") return (aLEvenement(p) ? "Clôture " + clotureEvenement(p) + ". " : "Clôture le " + heure(dms(p.cloture)) + ", " + dans(p.cloture) + ". ") + pluriel(p.nbParieurs, "joueur a parié", "joueurs ont parié") + ".";
+    if (p.etat === "a_venir") return "Ouverture le " + heure(dms(p.ouverture)) + (aLEvenement(p) ? ", clôture " + clotureEvenement(p) + "." : ", clôture le " + heure(dms(p.cloture)) + ".");
     if (p.etat === "clos") return "Clos depuis le " + heure(dms(p.cloture)) + ". Le résultat sera saisi dès qu’il sera officiel.";
     if (p.etat === "resolu") return "Clos le " + heure(dms(p.cloture)) + ". Résultat saisi le " + jour(dms(p.resolu_le || p.cloture)) + ".";
     return "Brouillon : seul l’admin le voit.";
@@ -1424,6 +1432,34 @@
       return (r.ordre || []).map((id, i) => (i + 1) + ". " + esc(libelle(p, id)) + (v[id] !== undefined ? " (" + pctTxt(v[id]) + ")" : "")).join("<br>");
     }
     return "";
+  }
+
+  // Historique des réponses du joueur, avec ce qui compte au regard de la clôture (même règle que pour l'admin).
+  const STATUTS_HISTO = { compte: "Compte", remplacee: "Remplacée ensuite", apres: "Après la clôture : ne compte pas", retire: "Pari retiré" };
+  function libelleStatutHisto(p, statut) {
+    if (statut === "compte" && (p.etat === "ouvert" || p.etat === "a_venir")) return "Réponse actuelle";
+    return STATUTS_HISTO[statut] || statut;
+  }
+  function tableHistorique(p, liste) {
+    return '<div class="defile"><table class="admin-table historique"><thead><tr><th>Date</th><th>Réponse</th><th>Statut</th></tr></thead><tbody>' +
+      liste.map((h) => '<tr class="h-' + esc(h.statut) + '"><td class="date">' + esc(heure(dms(h.le))) + "</td><td>" + (h.reponse ? resumeReponse(p, h.reponse) : '<span class="discret">Pari retiré</span>') +
+        "</td><td>" + esc(libelleStatutHisto(p, h.statut)) + "</td></tr>").join("") + "</tbody></table></div>";
+  }
+  function blocHistorique(p) {
+    const h = p.monHistorique || [];
+    if (!h.length) return "";
+    const apres = h.filter((x) => x.statut === "apres");
+    const compte = h.filter((x) => x.statut === "compte")[0];
+    let html = "";
+    if (apres.length && (p.etat === "clos" || p.etat === "resolu")) {
+      const premiere = apres[0];
+      html += '<div class="message">' + (apres.length > 1 ? "Tes réponses à partir du " : "Ta réponse du ") + esc(heure(dms(premiere.le))) + " " + (apres.length > 1 ? "ont été données" : "a été donnée") +
+        " après la clôture du pari, fixée au " + esc(heure(dms(p.cloture))) + (apres.length > 1 ? " : elles ne comptent pas. " : " : elle ne compte pas. ") +
+        (compte ? "C’est ta réponse du " + esc(heure(dms(compte.le))) + " qui compte." : "Tu n’avais pas répondu avant la clôture : tu n’as pas parié sur celui-ci.") + "</div>";
+    }
+    return html + '<details class="carte bloc-historique"' + (apres.length ? " open" : "") + "><summary>Historique de tes réponses (" + h.length + ")</summary>" +
+      '<p class="petit discret">Compte la dernière réponse donnée au plus tard à la clôture. Une réponse donnée après, par exemple après un événement connu en retard, ne compte pas.</p>' +
+      tableHistorique(p, h) + "</details>";
   }
 
   function maReponse(p) {
@@ -1862,7 +1898,8 @@
       });
       e.paris.filter((p) => p.phase === ph.phase && p.etat !== "brouillon").forEach((p) => {
         const t = dms(p.cloture);
-        elements.push({ t: t, html: '<li><a href="#/pari/' + esc(p.id) + '"><span class="quand">' + court(t) + "</span><span>" + esc(p.titre) + "</span>" + puceEtat(p) + "</a></li>" });
+        const evt = aLEvenement(p) && (p.etat === "ouvert" || p.etat === "a_venir");
+        elements.push({ t: t, html: '<li><a href="#/pari/' + esc(p.id) + '"><span class="quand">' + (evt ? "au plus tard " : "") + court(t) + "</span><span>" + esc(p.titre) + (evt ? ' <span class="estimee">se clôt à l’événement</span>' : "") + "</span>" + puceEtat(p) + "</a></li>" });
       });
       elements.sort((a, b) => a.t - b.t);
       return '<li class="etape ' + cls + '"><h2>' + esc(ph.nom) + "</h2>" +
@@ -1886,15 +1923,16 @@
     ).join("");
     const trophees = [
       ["Le Champion", "Le plus de points au classement général."],
-      ["Le Boulet d’or", "Le moins de points au classement général."],
+      ["Le Boulet d’or", "Le moins de points au classement général, parmi les joueurs qui ont parié."],
       ["Le Grand Déçu", "Son candidat de cœur du 1er tour, déclaré dans « Mon vote », a fait le plus petit score."],
       ["Le Visionnaire", "A trouvé la bonne réponse la moins probable."],
-      ["Le Sniper", "Le plus de points sur les paris d’estimation et de scores."],
+      ["Le Sniper", "Le plus de points sur les paris d’estimation, de scores et de nombres de parrainages."],
       ["Le Duelliste", "Le plus de duels gagnés."],
       ["Le Kamikaze", "Le plus de réponses sur des probabilités de moins de 10 %."],
-      ["La Girouette", "Le plus de paris modifiés avant la clôture."],
+      ["La Girouette", "Le plus de changements d’avis avant la clôture, tous paris confondus."],
       ["Le Mouton", "Le plus souvent du même avis que la majorité du groupe, sur les paris à un seul choix."],
-      ["Le Retardataire", "Le plus de paris posés dans la dernière heure avant la clôture."],
+      ["Le Retardataire", "Le plus de paris dont la dernière réponse a été donnée dans l’heure avant la clôture."],
+      ["La Coupe du gros tricheur", "Le plus de paris avec une réponse enregistrée après la clôture, hors « Mon vote ». Ces réponses ne comptent pas, mais elles restent dans l’historique. En cas d’égalité, passe devant celui dont la réponse tardive aurait rapporté plus."],
       ["Le Pile-Poil", "Le plus de nombres de parrainages trouvés tout pile."],
     ];
     const connecte = pb.authStore.isValid;
@@ -1907,7 +1945,7 @@
         .map((s) => '<li><a href="#/regles/' + s[0] + '">' + s[1] + "</a></li>").join("") + "</ol>" +
 
       '<section id="r-principe"><h2>Le principe</h2>' +
-      "<p>Chaque joueur fait des pronostics sur la présidentielle 2027 : qui aura ses 500 signatures, qui finira sur le podium, les scores de chaque candidat, l’abstention, qui sera élu. Les paris ouvrent et ferment au fil du calendrier électoral.</p>" +
+      "<p>Chaque joueur fait des pronostics sur la présidentielle 2027 : combien de parrainages aura chaque candidat, qui se désistera, qui finira sur le podium, les scores de chaque candidat, l’abstention, qui sera élu. Les paris ouvrent et ferment au fil du calendrier électoral.</p>" +
       "<p>Une bonne réponse rapporte des points, d’autant plus qu’elle était improbable. Une mauvaise réponse rapporte 0 : on ne perd jamais de points. Les points s’additionnent jusqu’au second tour, puis les trophées sont remis. Il n’y a ni argent, ni mise.</p></section>" +
 
       '<section id="r-etapes"><h2>Les étapes</h2><ol>' + calendrier + "</ol>" +
@@ -1933,7 +1971,9 @@
       "<li><strong>Le prochain qui se présente</strong> : parmi les personnalités pressenties, ou un nom que tu écris toi-même. Un nom écrit qui se présente le premier rapporte plus de points.</li>" +
       "<li><strong>Le prochain entarté</strong> : parmi tous les noms, même retirés ou pressentis.</li></ul>" +
       "<p>Pas de cote pour ces trois paris : aucun sondage ne porte sur ces événements. Chaque bonne réponse rapporte le même nombre de points, affiché sur le pari.</p>" +
-      "<p>Les deux premiers se clôturent tout seuls le jour où l’événement arrive : les réponses données ce jour-là ou après ne comptent pas, et chacun retrouve la réponse qu’il avait avant. S’il ne se passe rien avant la date de clôture prévue, la bonne réponse est « Personne avant la clôture ». Pour l’entartage, l’admin clôt le pari à la date de l’entartage.</p>" +
+      "<p>Les deux premiers se clôturent tout seuls le jour où l’événement arrive : les réponses données ce jour-là ou après ne comptent pas, et chacun retrouve la réponse qu’il avait avant. S’il ne se passe rien avant la date de clôture prévue, la bonne réponse est « Personne avant la clôture ». Pour l’entartage, l’admin clôt le pari à la date de l’entartage. Sur ces paris, la date affichée est donc une date limite : « Clôture à l’événement, au plus tard le… ».</p>" +
+      "<p>Une fois le résultat connu, l’admin peut relancer le pari en nouvelle manche, qui s’ouvre le lendemain. Ta réponse y est reprise telle qu’elle comptait à la clôture, sauf si c’était la bonne pour le désistement ou la candidature : on ne se désiste ou ne se déclare qu’une fois, il faut alors parier de nouveau. Pour l’entartage, toutes les réponses sont reprises.</p>" +
+      "<p>Sur la page de chaque pari, l’historique de tes réponses indique celle qui compte : la dernière donnée au plus tard à la clôture.</p>" +
       '<h3 id="r-nombres">Nombres de parrainages</h3><p>Pour les candidats de ton choix, tu devines leur nombre de parrainages validés par le Conseil constitutionnel. Pour chacun, tu pars de 100 points et tu en perds selon l’écart, en proportion du vrai nombre : tu tombes à 0 quand tu te trompes de la moitié. Tu gagnes la moyenne de tes réponses, plus un gros bonus pour chaque nombre tout pile. Seuls sont proposés les candidats qui ont une chance réelle d’avoir leurs 500 signatures : pour un candidat sans soutien, répondre 0 serait trop facile.</p>' +
       '<p class="discret">Exemple : 900 pour un candidat qui en a 800, c’est 25 points de perdus, donc 75. Un nombre exact rapporte en plus le bonus affiché sur le pari, 200 points par défaut.</p>' +
       '<h3 id="r-ralliements">Ralliements</h3><p>Pour les candidats de ton choix : ira-t-il jusqu’au bout, se retirera-t-il sans soutenir personne, ou se retirera-t-il en se ralliant à un autre ? Si tu prévois un ralliement, dis à qui. Chaque bonne issue rapporte les points affichés sur le pari ; un ralliement avec le bon rallié rapporte un bonus en plus. « Ne se retire pas » rapporte peu, car c’est le plus probable.</p>' +
@@ -2169,7 +2209,9 @@
       '<div class="grille-2"><label class="champ"><span>Type</span>' + (ed.nbParieurs || lien ? '<input type="text" value="' + esc(TYPES[ed.type]) + '" disabled>' : choixSelect("type", TYPES, ed.type)) + "</label>" +
       '<div class="champ"><span>Étape</span>' + choixSelect("phase", PHASES, ed.phase).replace("<select ", '<select aria-label="Étape" ') + aideEtape(ed) + "</div>" +
       champDate("ouverture", "Ouverture", ed.ouverture, "") +
-      champDate("cloture", "Clôture", ed.cloture, "Pour un scrutin : 20:00 le jour du vote.") +
+      champDate("cloture", "Clôture", ed.cloture, aLEvenement(ed)
+        ? "Pari à l’événement : les joueurs voient « à l’événement, au plus tard le … ». Cette date reste la date limite ; le pari se clôt avant, à l’événement" + (ed.config && ed.config.lien === "entartage" ? " (avec le bouton Clore)" : " (date saisie dans le tableau) ou avec le bouton Clore") + "."
+        : "Pour un scrutin : 20:00 le jour du vote.") +
       '<label class="champ"><span>Coefficient</span><input type="number" step="0.1" min="0.1" max="10" value="' + esc(ed.coef) + '" data-ed="coef" data-cle="ed-coef"><small>1 = normal, 2 = compte double, 0,2 = cinq fois moins.</small></label>' +
       '<div class="champ"><span>Statut</span><div class="radios" style="min-height:2.75rem">' +
       (ed.statut === "resolu" ? "<span>Résultat saisi</span>" :
@@ -3131,6 +3173,7 @@
       }
       if (accepteNomLibre(p) && (p.etat === "clos" || p.etat === "resolu")) html += blocNomsLibres(p, apercu);
       html += '<p><a class="bouton bouton-clair" href="#/admin/candidats">Ouvrir le tableau des candidats</a></p>';
+      html += blocRelance(p) + await blocJournal(p);
       rendre(html);
       return;
     }
@@ -3191,7 +3234,37 @@
     }
     html += '<div class="action-pari">' + (p.etat === "resolu" ? '<button type="button" class="bouton-lien" data-action="annuler-resultat" data-pari="' + esc(p.id) + '">Annuler le résultat</button>' : "<span></span>") +
       '<button type="button" class="bouton bouton-rouge" data-action="enregistrer-resultat" data-pari="' + esc(p.id) + '"' + (p.etat === "clos" || p.etat === "resolu" ? "" : " disabled") + ">Enregistrer le résultat et calculer les points</button></div>";
+    html += blocRelance(p) + await blocJournal(p);
     rendre(html);
+  }
+
+  // « Le prochain qui… » résolu : bouton de relance en nouvelle manche.
+  function blocRelance(p) {
+    if (!aLEvenement(p) || p.statut === "brouillon") return "";
+    const entartage = p.config.lien === "entartage";
+    const suite = ((S.etat && S.etat.paris) || []).find((x) => x.config && x.config.suite_de === p.id);
+    return '<div class="carte" style="margin-top:1.5rem"><h3 style="margin-top:0">Nouvelle manche</h3>' +
+      '<p class="petit discret">Crée le même pari en brouillon, avec la réponse de chaque joueur à la clôture' +
+      (entartage ? " (y compris le bon nom : on peut être entarté deux fois)" : ", sauf le gagnant : il ne peut pas se déclarer ou se désister deux fois") +
+      ". Ouverture le lendemain de la clôture de cette manche. Tu vérifies les dates, puis tu publies.</p>" +
+      (suite
+        ? '<p class="petit">Manche suivante déjà créée : <a href="#/admin/pari/' + esc(suite.id) + '">' + esc(suite.titre) + "</a>" + (suite.statut === "brouillon" ? " (brouillon)" : "") + ".</p>"
+        : p.statut === "resolu"
+        ? '<button type="button" class="bouton bouton-clair" data-action="relancer-pari" data-pari="' + esc(p.id) + '">Relancer en nouvelle manche</button>'
+        : '<p class="petit">Disponible une fois le résultat connu.</p>') + "</div>";
+  }
+
+  // Journal des réponses de tous les joueurs : ce qui compte au regard de la clôture.
+  async function blocJournal(p) {
+    if (p.statut === "brouillon") return "";
+    let r;
+    try { r = await api("/api/jeu/admin/journal?pari=" + encodeURIComponent(p.id)); } catch (err) { return ""; }
+    if (!r.joueurs.length) return '<h2>Journal des réponses</h2><p class="discret">Aucune réponse.</p>';
+    const tard = r.joueurs.filter((j) => j.reponses.some((x) => x.statut === "apres"));
+    return '<h2>Journal des réponses</h2><p class="petit discret">Clôture : ' + esc(heure(dms(r.cloture))) + ". Pour chaque joueur, toutes ses réponses, avec ce qui compte : la dernière donnée au plus tard à la clôture. " +
+      (tard.length ? pluriel(tard.length, "joueur a répondu", "joueurs ont répondu") + " après la clôture : " + tard.map((j) => esc(j.pseudo)).join(", ") + "." : "Personne n’a répondu après la clôture.") + "</p>" +
+      r.joueurs.map((j) => '<details class="bloc-historique"' + (j.reponses.some((x) => x.statut === "apres") ? " open" : "") + "><summary><strong>" + esc(j.pseudo) + "</strong> : " + pluriel(j.reponses.length, "réponse") +
+        (j.reponses.some((x) => x.statut === "apres") ? ' <span class="estimee">dont après la clôture</span>' : "") + "</summary>" + tableHistorique(p, j.reponses) + "</details>").join("");
   }
 
   function conditionResultat(lien) {
@@ -3988,6 +4061,22 @@
       await chargerEtat(true);
       notifier("Pub supprimée.");
       vueAdmin("guildes");
+    },
+    "relancer-pari": async (el) => {
+      const p = S.etat.paris.find((x) => x.id === el.dataset.pari);
+      if (!await confirmer("Relancer « " + p.titre + " » en nouvelle manche ?\n\nLe nouveau pari est créé en brouillon, avec la réponse de chaque joueur à la clôture de celui-ci" +
+        (p.config.lien === "entartage" ? "." : ", sauf les bonnes réponses.") + " Ce pari-ci ne change pas.", { ok: "Créer la nouvelle manche" })) return;
+      el.disabled = true;
+      try {
+        const r = await api("/api/jeu/admin/relancer", { method: "POST", body: { pari: p.id } });
+        await chargerEtat(true);
+        S.edition = null;
+        notifier("« " + r.titre + " » créé en brouillon : " + pluriel(r.repris, "réponse reprise", "réponses reprises") + (r.aRefaire ? ", " + pluriel(r.aRefaire, "joueur devra", "joueurs devront") + " choisir de nouveau" : "") + "." +
+          (r.evenement ? " Le tableau contient déjà un événement le " + r.evenement.jour + " (" + r.evenement.noms.join(", ") + ") : la clôture est fixée à ce jour." : " Vérifie les dates, puis publie."), false, { succes: true, duree: 9000 });
+        location.hash = "#/admin/pari/" + r.id;
+      } finally {
+        el.disabled = false;
+      }
     },
     "clore-pari": async (el) => {
       const p = pariCourant(el);
