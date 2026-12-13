@@ -194,6 +194,33 @@ def main():
     verifier("pari non relié à l'événement : pas de nouvelle manche", code == 400, r)
     appel("POST", "/api/jeu/admin/supprimer-pari", {"pari": p_evt, "forcer": True}, ta)
 
+    # « Le prochain qui se désiste » : cotes à l'inverse des sondages, qui suivent le tableau même après un pari.
+    maintenant = datetime.now(timezone.utc)
+    desist = {"titre": "Désistement de test", "description": "", "type": "choix", "phase": "campagne",
+              "ouverture": iso(maintenant - timedelta(days=2)), "cloture": iso(maintenant + timedelta(days=5)),
+              "coef": 1, "statut": "publie", "config": {"lien": "desistement"}, "options": []}
+    code, r = appel("POST", "/api/jeu/admin/pari", desist, ta)
+    pd = r.get("id")
+    code, e = appel("GET", "/api/jeu/etat", jeton=tj)
+    pp = next((x for x in e.get("paris", []) if x["id"] == pd), {})
+    t = appel("GET", "/api/jeu/admin/tableau", jeton=ta)[1]
+    intention = {c["id"]: c.get("intention_t1") for c in t["candidats"]}
+    attendu = lambda x: min(99, max(1, round(25 / ((x or 0) + 1), 1)))
+    cotes_ok = all(abs(o["pct"] - (20 if o["id"] == "x_personne" else attendu(intention.get(o["id"])))) < 0.051 for o in pp.get("options", []))
+    verifier("désistement : cotes 25 % ÷ (intention + 1), Personne à 20 %", code == 200 and pp.get("options") and cotes_ok and "points_fixes" not in pp.get("config", {}), pp.get("config"))
+    choix_d = next(o for o in pp["options"] if o["id"] != "x_personne")
+    appel("POST", "/api/jeu/parier", {"pari": pd, "reponse": {"option": choix_d["id"]}}, tj)
+    for c in t["candidats"]:
+        if c["id"] == choix_d["id"]: c["intention_t1"] = 3
+    code, r = appel("POST", "/api/jeu/admin/tableau", {"candidats": t["candidats"], "supprimes": [], "scrutin": t.get("scrutin", {})}, ta)
+    code, e = appel("GET", "/api/jeu/etat", jeton=tj)
+    pp = next((x for x in e.get("paris", []) if x["id"] == pd), {})
+    verifier("désistement : la cote suit le tableau après un pari (3 % → 6,3 %)", next(o["pct"] for o in pp["options"] if o["id"] == choix_d["id"]) == 6.3, [o for o in pp["options"] if o["id"] == choix_d["id"]])
+    for c in t["candidats"]:
+        if c["id"] == choix_d["id"]: c["intention_t1"] = intention.get(c["id"])
+    appel("POST", "/api/jeu/admin/tableau", {"candidats": t["candidats"], "supprimes": [], "scrutin": t.get("scrutin", {})}, ta)
+    appel("POST", "/api/jeu/admin/supprimer-pari", {"pari": pd, "forcer": True}, ta)
+
     # Journal des réponses et nouvelle manche, sur « Le prochain entarté » (résultat saisi à la main).
     maintenant = datetime.now(timezone.utc)
     entarte = {"titre": "Entartage de test", "description": "", "type": "choix", "phase": "campagne",

@@ -186,7 +186,9 @@ function pointsBruts(pari, reponse, resultat) {
     if (reponse.option && justes.indexOf(reponse.option) >= 0) {
       const o = trouverOption(options, reponse.option);
       // Sans sondage possible (désistement, candidature, entartage) : un nombre de points fixe.
-      const fixes = pointsFixes(pari);
+      // Cotes vivantes (désistement) : la cote de la réponse l'emporte sur d'anciens points fixes.
+      const lienP = LIENS[(pari.config || {}).lien];
+      const fixes = lienP && lienP.cotesVivantes && o && o.pct !== null && o.pct !== undefined ? null : pointsFixes(pari);
       brut = !o ? 0 : fixes !== null ? fixes : pointsProba(o.pct);
     }
   } else if (pari.type === "nombres") {
@@ -674,6 +676,13 @@ function normaliserPari(b) {
     if (cfg.lien === "parrainages_nb" && cfg.cote_min !== undefined && cfg.cote_min !== "" && cfg.cote_min !== null) {
       config.cote_min = nombreCfg("cote_min", 10, 0, 99, "La cote minimale des 500 signatures");
     }
+    // Cotes vivantes (désistement) : les cotes remplacent les points fixes dès que chaque réponse a sa cote.
+    // Un ancien pari sans cotes (points fixes) garde ses points fixes.
+    if (lien.cotesVivantes) {
+      if (options.length && options.every((o) => o.pct !== null)) delete config.points_fixes;
+      else if (config.points_fixes === undefined) config.points_fixes = 100;
+      delete config.pct_ajout;
+    }
     if (lien.sansCotes) {
       if (config.points_fixes === undefined) config.points_fixes = 100;
       delete config.pct_ajout;
@@ -778,13 +787,16 @@ function verifierModifPari(actuel, nouveau, pronos, maintenant) {
   const NOMS_BAREME = { pente: "les points perdus par écart", places: "le nombre de places", sens: "le sens du classement", points_fixes: "les points d'une bonne réponse", points_libre: "les points d'un nom ajouté",
     bonus_pile: "le bonus du nombre tout pile", pts_reste: "les points de « reste »", pts_retrait: "les points d'un retrait", pts_ralliement: "les points d'un ralliement", bonus_rallie: "le bonus du bon rallié",
     pts_place: "les points d'un nom bien placé", pts_present: "les points d'un nom mal placé", pts_pct: "les points d'un score exact", pente_pct: "les points perdus par point d'écart" };
+  // Cotes vivantes (désistement) : les cotes suivent le tableau sans confirmation, et remplacent les points fixes.
+  const vivantes = !!(LIENS[cfgA.lien] && LIENS[cfgA.lien].cotesVivantes);
   Object.keys(NOMS_BAREME).forEach((k) => {
+    if (vivantes && k === "points_fixes") return;
     if (cfgA[k] === undefined && cfgN[k] === undefined) return;
     if (String(cfgA[k]) !== String(cfgN[k])) avertissements.push(NOMS_BAREME[k] + " : " + (cfgA[k] === undefined ? "par défaut" : cfgA[k]) + " → " + (cfgN[k] === undefined ? "par défaut" : cfgN[k]));
   });
   (nouveau.options || []).forEach((o) => {
     const a = avant[o.id];
-    if (a && !memePct(a.pct, o.pct)) avertissements.push("la probabilité de « " + o.label + " » passe de " + a.pct + " % à " + o.pct + " %");
+    if (a && !vivantes && !memePct(a.pct, o.pct)) avertissements.push("la probabilité de « " + o.label + " » passe de " + a.pct + " % à " + o.pct + " %");
   });
 
   const clos = maintenant >= dateMs(actuel.cloture);
@@ -1610,6 +1622,21 @@ function cotesT1(ctx) {
   return cotes;
 }
 
+// « Le prochain qui se désiste » : plus un candidat est bas dans les sondages, plus il a de chances de se retirer.
+// Cote propre à chaque candidat, indépendante du nombre de candidats : COTE_BASE_DESISTEMENT ÷ (intention de vote
+// au 1er tour + 1), 0 % pour un absent des sondages. Bornée entre 1 et 99 %, au dixième. Les cotes ne font pas 100 %
+// au total. « Personne avant la clôture » : PCT_PERSONNE_DESISTEMENT %.
+const PCT_PERSONNE_DESISTEMENT = 20;
+const COTE_BASE_DESISTEMENT = 25;
+function cotesDesistement(liste) {
+  const cotes = {};
+  liste.forEach((c) => {
+    const x = c.intention_t1 === null || c.intention_t1 === undefined || !isFinite(Number(c.intention_t1)) ? 0 : Math.max(0, Number(c.intention_t1));
+    cotes[c.id] = Math.min(99, Math.max(1, Math.round((COTE_BASE_DESISTEMENT / (x + 1)) * 10) / 10));
+  });
+  return cotes;
+}
+
 function optionsCandidats(liste, cotes) {
   return liste.map((c) => ({ id: c.id, label: c.nom, pct: cotes ? (cotes[c.id] === undefined ? null : cotes[c.id]) : null }));
 }
@@ -1783,8 +1810,10 @@ const LIENS = {
 
   // ---------- Événements de campagne : la clôture se fait d'elle-même ----------
   desistement: {
-    nom: "Le prochain qui se désiste", type: "choix", sansCotes: true, avecPersonne: true, auto: "date_retrait",
-    options: (ctx, p) => optionsCandidats(enLiceAOuverture(ctx, p), null),
+    // Cotes à l'inverse des sondages (cotesDesistement), qui suivent le tableau jusqu'à la clôture (cotesVivantes),
+    // même après les premiers paris. « Personne avant la clôture » : PCT_PERSONNE_DESISTEMENT %.
+    nom: "Le prochain qui se désiste", type: "choix", avecPersonne: true, auto: "date_retrait", cotesVivantes: true, pctPersonne: PCT_PERSONNE_DESISTEMENT,
+    options: (ctx, p) => { const l = enLiceAOuverture(ctx, p); return optionsCandidats(l, cotesDesistement(l)); },
     resultat: (ctx, p) => premierEvenement(ctx, p, "date_retrait"),
   },
   candidature: {
@@ -1937,7 +1966,7 @@ function optionsReliees(pari, ctx, nbPronos, maintenant) {
   const lien = LIENS[(pari.config || {}).lien];
   if (!lien || !lien.options) return null;
   let cible = lien.options(ctx, pari);
-  if (lien.avecPersonne) cible = cible.concat([{ id: PERSONNE.id, label: PERSONNE.label, pct: null }]);
+  if (lien.avecPersonne) cible = cible.concat([{ id: PERSONNE.id, label: PERSONNE.label, pct: lien.pctPersonne === undefined ? null : lien.pctPersonne }]);
   if (lien.cotesManuelles) {
     const avant = {};
     (pari.options || []).forEach((o) => { avant[o.id] = o; });
@@ -1948,6 +1977,13 @@ function optionsReliees(pari, ctx, nbPronos, maintenant) {
   }
   if (!nbPronos) return cible;
   const clos = maintenant >= dateMs(pari.cloture);
+  // Cotes vivantes : tant que le pari est ouvert, les cotes des réponses existantes suivent le tableau, même après
+  // les premiers paris ; la liste des réponses ne change pas. À la clôture, elles sont figées.
+  if (lien.cotesVivantes && !clos) {
+    const nouvelles = {};
+    cible.forEach((o) => { nouvelles[o.id] = o.pct; });
+    return (pari.options || []).map((o) => Object.assign({}, o, { pct: nouvelles[o.id] !== undefined && nouvelles[o.id] !== null ? nouvelles[o.id] : o.pct }));
+  }
   const ajoutsPossibles = pari.type === "oui_non" || pari.type === "vote" || lien.ajoutsOuverts;
   if (clos || !ajoutsPossibles) return pari.options;
   const deja = {};

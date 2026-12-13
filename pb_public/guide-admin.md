@@ -74,7 +74,7 @@ Dès qu'un premier joueur a parié :
 
 Le titre, la description et les libellés restent modifiables sans confirmation. Une nouvelle réponse s'ajoute librement à un pari ouvert de type oui ou non, à « Mon vote », au nombre de parrainages, au prochain qui se présente et au prochain entarté ; sur les autres paris à choix, elle demande la même confirmation, et les probabilités doivent toujours faire environ 100 % ensemble.
 
-Les cotes d'un pari relié au tableau sont figées au premier pari : elles ne suivent plus le tableau.
+Les cotes d'un pari relié au tableau sont figées au premier pari : elles ne suivent plus le tableau. Exception : « Le prochain qui se désiste » (voir [Les cotes du prochain désistement](#les-cotes-du-prochain-désistement)).
 
 ## Créer et publier un pari
 
@@ -262,6 +262,27 @@ Si un événement est déjà dans le tableau entre la clôture de la manche pré
 
 Vérifie les dates du brouillon, puis publie-le, avec la case **Prévenir les joueurs par email** si besoin. Un pari ne se relance qu'une fois : la page Résultat donne ensuite le lien vers la manche suivante, qui se relancera à son tour une fois son résultat connu.
 
+### Les cotes du prochain désistement
+
+Plus un candidat est bas dans les sondages, plus il a de chances de se retirer : sa cote est l'inverse de son intention de vote au 1er tour (colonne 1er tour « Sondage % » du tableau).
+
+- Cote d'un candidat : 25 % ÷ (intention + 1), au dixième, entre 1 et 99 %. Un candidat absent des sondages compte 0 %.
+- « Personne avant la clôture » : 20 %.
+- Chaque cote est propre au candidat : elle ne dépend pas du nombre de candidats, et le total ne fait pas 100 %. Un seul candidat gagne, le total ne sert à rien.
+
+| Intention | Cote | Points |
+|---|---|---|
+| Absent des sondages | 25 % | 40 |
+| 0,5 % | 16,7 % | 60 |
+| 1 % | 12,5 % | 80 |
+| 2 % | 8,3 % | 120 |
+| 3 % | 6,3 % | 159 |
+| 5 % | 4,2 % | 238 |
+| 8 % et plus | 2,8 % ou moins | 300 |
+| Personne | 20 % | 50 |
+
+Ces cotes suivent le tableau à chaque enregistrement, même après les premiers paris, sans confirmation, et jusqu'à la clôture ; elles sont figées à la clôture. Les points se calculent avec les cotes figées à la clôture : le gain affiché à un joueur peut donc changer après son pari. Un ancien pari sans cotes, déjà résolu avec des points fixes, garde ses points fixes.
+
 ## Saisir les résultats
 
 ### Les paris reliés au tableau
@@ -284,7 +305,7 @@ Une correction se fait de la même façon : saisis le bon résultat, tout est re
 |---|---|---|---|---|---|
 | Combien de parrainages pour chaque candidat ? | Nombres | Candidats en lice à l'ouverture, plus ceux qui se déclarent tant que le pari est ouvert, dont la cote « 500 sig. » atteint le seuil du pari (10 % par défaut) | Aucune, barème fixe | Date prévue, à fixer avant les premières publications du Conseil constitutionnel | Parrainages du tableau, case liste officielle cochée. Un candidat sans nombre compte 0. Un candidat retiré ne compte pas |
 | Combien de candidats sur la liste officielle ? | Estimation | Un nombre | Aucune | Date prévue | Nombre de candidats « Officiel », case liste officielle cochée |
-| Le prochain qui se désiste | Un seul choix | Candidats en lice à l'ouverture, et « Personne avant la clôture » | Aucune : points fixes | Le jour du premier retrait, ou la date prévue | Le premier retiré, ou « Personne » |
+| Le prochain qui se désiste | Un seul choix | Candidats en lice à l'ouverture, et « Personne avant la clôture » | À l'inverse des sondages, suivent le tableau jusqu'à la clôture | Le jour du premier retrait, ou la date prévue | Le premier retiré, ou « Personne » |
 | Le prochain qui se présente | Un seul choix | Pressentis, « Personne avant la clôture », ou un nom écrit par le joueur | Aucune : points fixes ; un nom écrit rapporte les points d'un nom ajouté (le double par défaut) | Le jour de la première déclaration, ou la date prévue | Le premier candidat du tableau déclaré, pressenti ou non, ou « Personne » |
 | Les ralliements | Ralliements | Candidats en lice à l'ouverture | Aucune, barème fixe | Date prévue, ou clôture anticipée | Dates de retrait et ralliements du tableau |
 | Le prochain entarté | Un seul choix | Tous les noms | Aucune : points fixes | Clôture anticipée à la date de l'entartage | Saisi à la main |
@@ -351,7 +372,7 @@ Les dates des paris existants ne changent jamais quand le calendrier change. Ell
 ### Maintenant, pendant la campagne
 
 1. Tiens le tableau à jour : nouveaux déclarés, pressentis, retraits avec leur date. Les imports de l'onglet Candidats aident pour les candidats, leurs dates de déclaration et les intentions de vote.
-2. Publie « Le prochain qui se désiste », « Le prochain qui se présente » et « Le prochain entarté ». Ils n'ont pas de cote : vérifie seulement le nombre de points d'une bonne réponse, 100 par défaut. Ce sont des paris « à l'événement » : leur date de clôture est une date limite. Ceux créés à l'installation ont pour date limite la fin de la collecte des parrainages ; un nouveau pari de l'étape Campagne prend la date du décret. Ajuste-la si besoin.
+2. Publie « Le prochain qui se désiste », « Le prochain qui se présente » et « Le prochain entarté ». Les deux derniers n'ont pas de cote : vérifie seulement le nombre de points d'une bonne réponse, 100 par défaut. Le désistement prend ses cotes dans le tableau : tiens à jour la colonne 1er tour « Sondage % ». Ce sont des paris « à l'événement » : leur date de clôture est une date limite. Ceux créés à l'installation ont pour date limite la fin de la collecte des parrainages ; un nouveau pari de l'étape Campagne prend la date du décret. Ajuste-la si besoin.
 3. Publie « Les ralliements ».
 4. Pour chaque retrait ou déclaration, saisis la date dans le tableau et confirme la clôture proposée.
 5. Après un entartage, ouvre « Le prochain entarté », fais une clôture anticipée à la date de l'entartage, puis saisis le résultat.
@@ -385,7 +406,7 @@ Saisis le résultat du 2nd tour des deux finalistes (total 100 %), le vote blanc
 
 | Type | Calcul des points |
 |---|---|
-| Un seul choix | 10 ÷ probabilité de la réponse, au plus 300 points. Sans cote (désistement, candidature, entartage) : un nombre de points fixe par bonne réponse, 100 par défaut ; un nom écrit par le joueur (candidature) : le double par défaut |
+| Un seul choix | 10 ÷ probabilité de la réponse, au plus 300 points. Désistement : probabilité à l'inverse des sondages (voir plus haut). Sans cote (candidature, entartage) : un nombre de points fixe par bonne réponse, 100 par défaut ; un nom écrit par le joueur (candidature) : le double par défaut |
 | Oui ou non | Pour chaque bonne réponse, 10 ÷ probabilité de cette réponse ; la probabilité du non est le reste jusqu'à 100 % |
 | Classement | Bonne place : 10 ÷ probabilité ; présent mais mal placé : la moitié |
 | Estimation | 100 moins les « points retirés par unité d'écart » fois l'écart, jamais sous 0 |

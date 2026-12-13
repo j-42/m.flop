@@ -47,7 +47,7 @@
     blanc_t2: ["Le vote blanc au 2nd tour", "estimation"],
     vote_t2: ["Mon vote au 2nd tour", "vote"],
     parrainages_nb: ["Le nombre de parrainages", "nombres"],
-    desistement: ["Le prochain qui se désiste", "choix", "fixe"],
+    desistement: ["Le prochain qui se désiste", "choix", "inverse"],
     candidature: ["Le prochain qui se présente", "choix", "fixe"],
     ralliements: ["Les ralliements", "ralliements"],
     entartage: ["Le prochain entarté", "choix", "fixe"],
@@ -56,7 +56,11 @@
   function lienManuel(lien) { return !!(LIENS[lien] && LIENS[lien][2] === "manuel"); }
   // Liens sans cotes (aucun sondage possible) : chaque bonne réponse rapporte un nombre de points fixe.
   function lienFixe(lien) { return !!(LIENS[lien] && LIENS[lien][2] === "fixe"); }
+  // Cotes à l'inverse des sondages, qui suivent le tableau jusqu'à la clôture : prochain désistement.
+  function lienInverse(lien) { return !!(LIENS[lien] && LIENS[lien][2] === "inverse"); }
   function pointsFixesDe(p) {
+    // Désistement : la cote l'emporte sur d'anciens points fixes ; un ancien pari sans cotes garde ses points fixes.
+    if (p && lienInverse((p.config || {}).lien) && (p.options || []).some((o) => o.pct !== null && o.pct !== undefined)) return null;
     const v = p && p.config ? p.config.points_fixes : undefined;
     return v === undefined || v === null || v === "" || !isFinite(Number(v)) ? null : Number(v);
   }
@@ -1181,6 +1185,7 @@
       const fixes = pointsFixesDe(p);
       return (fixes !== null ? "Une seule réponse. Pas de cote ici : aucun sondage ne porte sur cet événement. Une bonne réponse rapporte " + nb(fixes) + " points." :
         "Une seule réponse. Si c’est la bonne, tu gagnes 10 ÷ sa probabilité : le gain est affiché sur chaque bulletin.") +
+        (fixes === null && lienInverse((p.config || {}).lien) ? " Probabilités tirées des sondages, à l’inverse : un candidat bas dans les sondages a plus de chances de se désister. Elles suivent les sondages jusqu’à la clôture : le gain affiché peut encore changer après ton pari." : "") +
         (accepteNomLibre(p) ? " Tu peux aussi écrire un nom absent de la liste : s’il se présente le premier, il rapporte " + nb(pointsLibreDe(p)) + " points." : "") +
         (auto ? " Ce pari se clôt tout seul le jour " + auto + " : les réponses données ce jour-là ou après ne comptent pas." : "") + c;
     }
@@ -1966,16 +1971,16 @@
       '<table class="exemples"><thead><tr><th>Probabilité</th><th>Points</th></tr></thead><tbody>' +
       exemples.map((p) => "<tr><td>" + pctTxt(p) + "</td><td>" + nb(pointsProba(p)) + "</td></tr>").join("") + "</tbody></table>" +
       "<p>Certains paris ont un <strong>coefficient</strong>, affiché sur le pari : les points sont multipliés par ce nombre. Un pari ×2 compte double, un pari ×0,2 compte cinq fois moins. Les gains affichés sur chaque réponse tiennent déjà compte du coefficient.</p>" +
-      "<p>Les probabilités, comme le coefficient, sont figées dès qu’un premier joueur a parié : les gains affichés au moment où tu paries sont ceux que tu toucheras.</p></section>" +
+      "<p>Les probabilités, comme le coefficient, sont figées dès qu’un premier joueur a parié : les gains affichés au moment où tu paries sont ceux que tu toucheras. Exception : « Le prochain qui se désiste », dont les probabilités suivent les sondages jusqu’à la clôture.</p></section>" +
 
       '<section id="r-types"><h2>Les types de paris</h2>' +
       '<h3 id="r-choix">Un seul choix</h3><p>Tu choisis une réponse parmi les bulletins. Si c’est la bonne, tu gagnes 10 ÷ sa probabilité.</p>' +
       '<p class="discret">Exemple : un candidat est donné à 5 %. S’il est la bonne réponse, tu gagnes 10 ÷ 0,05, soit 200 points.</p>' +
       '<h3 id="r-evenements">Les paris sur les coulisses de la campagne</h3><p>Trois paris à un seul choix portent sur des événements :</p>' +
-      "<ul><li><strong>Le prochain qui se désiste</strong> : parmi les candidats en lice à l’ouverture du pari.</li>" +
+      "<ul><li><strong>Le prochain qui se désiste</strong> : parmi les candidats en lice à l’ouverture du pari. Probabilité à l’inverse des sondages : plus un candidat est bas, plus il a de chances de se retirer, donc moins il rapporte. 25 % ÷ (son intention de vote + 1) : 25 % pour un absent des sondages (40 points), 8,3 % pour un candidat à 2 % (120 points), 300 points dès 8 %. « Personne avant la clôture » : 20 %, 50 points. Ces probabilités suivent les sondages jusqu’à la clôture : le gain affiché peut changer après ton pari.</li>" +
       "<li><strong>Le prochain qui se présente</strong> : parmi les personnalités pressenties, ou un nom que tu écris toi-même. Un nom écrit qui se présente le premier rapporte plus de points.</li>" +
       "<li><strong>Le prochain entarté</strong> : parmi tous les noms, même retirés ou pressentis.</li></ul>" +
-      "<p>Pas de cote pour ces trois paris : aucun sondage ne porte sur ces événements. Chaque bonne réponse rapporte le même nombre de points, affiché sur le pari.</p>" +
+      "<p>Pas de cote pour les deux autres : aucun sondage ne porte sur ces événements. Chaque bonne réponse rapporte le même nombre de points, affiché sur le pari.</p>" +
       "<p>Les deux premiers se clôturent tout seuls le jour où l’événement arrive : les réponses données ce jour-là ou après ne comptent pas, et chacun retrouve la réponse qu’il avait avant. S’il ne se passe rien avant la date de clôture prévue, la bonne réponse est « Personne avant la clôture ». Pour l’entartage, l’admin clôt le pari à la date de l’entartage. Sur ces paris, la date affichée est donc une date limite : « Clôture à l’événement, au plus tard le… ». D’autres paris peuvent être réglés de la même façon, par exemple un pari sur un sondage, clos à sa publication.</p>" +
       "<p>Une fois le résultat connu, l’admin peut relancer le pari en nouvelle manche, qui s’ouvre le lendemain. Ta réponse y est reprise telle qu’elle comptait à la clôture, sauf si c’était la bonne pour le désistement ou la candidature : on ne se désiste ou ne se déclare qu’une fois, il faut alors parier de nouveau. Pour l’entartage, toutes les réponses sont reprises.</p>" +
       "<p>Sur la page de chaque pari, l’historique de tes réponses indique celle qui compte : la dernière donnée au plus tard à la clôture.</p>" +
@@ -2453,11 +2458,16 @@
     const lien = ed.config.lien;
     if (lienManuel(lien)) return optionsRelieesManuelles(ed);
     if (lienFixe(lien)) return optionsRelieesFixes(ed);
+    const inverse = lienInverse(lien);
     const avecPct = ed.type === "choix" || ed.type === "oui_non" || ed.type === "classement";
     let html = "<fieldset><legend>Réponses possibles (" + ed.options.length + ")</legend>" +
       '<p class="discret petit">Elles viennent du <a href="#/admin/candidats">tableau des candidats</a>' + (avecPct ? ", avec leurs cotes" : "") +
-      ". Elles sont remises à jour à chaque enregistrement du tableau ou de ce pari, tant que personne n’a parié." +
-      (ed.type === "oui_non" || ed.type === "vote" ? " Ensuite, seuls les nouveaux noms sont ajoutés, jusqu’à la clôture." : " Ensuite, elles sont figées.") + "</p>";
+      (inverse
+        ? ". Les candidats en lice à l’ouverture du pari, et « Personne avant la clôture » à 20 %. Le pari se clôt tout seul quand tu saisis une date de retrait pour l’un d’eux dans le tableau. " +
+          "Cotes à l’inverse des sondages du 1er tour : 25 % ÷ (intention + 1) pour chaque candidat, un absent des sondages compte 0 % (25 %). Elles ne dépendent pas du nombre de candidats et ne font pas 100 % au total. " +
+          "Elles suivent le tableau à chaque enregistrement, même après les premiers paris, jusqu’à la clôture. Un pari plus ancien, déjà résolu avec des points fixes, les garde.</p>"
+        : ". Elles sont remises à jour à chaque enregistrement du tableau ou de ce pari, tant que personne n’a parié." +
+          (ed.type === "oui_non" || ed.type === "vote" ? " Ensuite, seuls les nouveaux noms sont ajoutés, jusqu’à la clôture." : " Ensuite, elles sont figées.") + "</p>");
     if (!ed.options.length) {
       html += '<p class="discret">' + (lien === "elu" || lien === "scores_t2" || lien === "vote_t2"
         ? "Les deux finalistes apparaîtront dès que les scores du 1er tour seront saisis dans le tableau."
@@ -2576,7 +2586,7 @@
       abstention_t2: { reponses: nombre, cotes: bareme, resultat: "Le chiffre « Abstention », colonne 2nd tour, du tableau « Hors candidats »." + Q2 },
       blanc_t2: { reponses: nombre, cotes: bareme, resultat: "Le chiffre « Vote blanc », colonne 2nd tour, du tableau « Hors candidats »." + Q2 },
       vote_t2: { reponses: "Les deux finalistes, puis tous les autres candidats du tableau, plus Vote blanc et Abstention.", cotes: "Pas de cote : ce pari ne rapporte pas de points.", resultat: "Affichage seulement : la " + COL.resT2 + ", le vote blanc et l’abstention du 2nd tour." + Q2 },
-      desistement: { reponses: enLice + " Plus « Personne ».", cotes: fixes, resultat: "Le premier candidat qui reçoit une date dans la " + COL.retire + " du tableau, entre l’ouverture et la clôture du pari. Le pari se clôt tout seul à ce moment. Sans retrait à la clôture : « Personne »." },
+      desistement: { reponses: enLice + " Plus « Personne ».", cotes: "Calculées par le jeu à l’inverse de la " + COL.sondT1 + " du tableau : 25 % ÷ (intention + 1), un absent des sondages compte 0 % (25 %) ; « Personne » : 20 %. Elles suivent le tableau jusqu’à la clôture, même après les premiers paris.", resultat: "Le premier candidat qui reçoit une date dans la " + COL.retire + " du tableau, entre l’ouverture et la clôture du pari. Le pari se clôt tout seul à ce moment. Sans retrait à la clôture : « Personne »." },
       candidature: { reponses: "Les candidats du tableau au statut « Pressenti », plus « Personne ». Chaque joueur peut aussi écrire un nom absent de la liste.", cotes: fixes + " Un nom écrit par le joueur rapporte les points d’un nom ajouté, réglés au même endroit.", resultat: "Le premier candidat du tableau, pressenti ou non, qui reçoit une date de déclaration (" + COL.declare + ") entre l’ouverture et la clôture du pari. Le pari se clôt tout seul à ce moment. Un nom écrit par un joueur gagne s’il correspond à ce candidat (accents et majuscules ignorés) ou si tu le valides dans la page Résultat. Sans déclaration à la clôture : « Personne »." },
       ralliements: { reponses: enLice, cotes: bareme, resultat: "À la clôture du pari, pour chaque candidat : « reste » s’il n’a pas de date dans la " + COL.retire + " avant la clôture ; sinon « se rallie » à la personne indiquée dans la " + COL.rallie + ", ou « se retire » si elle est vide." },
       entartage: { reponses: "Tous les candidats du tableau. Les joueurs peuvent en ajouter.", cotes: fixes, resultat: "Saisi à la main dans la page Résultat de ce pari." },
@@ -2884,7 +2894,7 @@
     const somme = (k) => Math.round(t.candidats.reduce((s, c) => s + (c[k] === null ? 0 : c[k]), 0) * 10) / 10;
 
     let html = '<div class="ou-admin"><h3>Ce qui s’administre ici</h3><p class="petit">Ce tableau est la source unique des candidats et des résultats des parrainages et des deux tours : statuts, dates, parrainages, sondages, résultats, vote blanc, abstention et les trois cases d’avancement. Les paris reliés y prennent leurs réponses, leurs cotes calculées et leur résultat ; leur page Résultat ne fait que l’afficher. ' +
-      "Ailleurs : les dates, le coefficient et les barèmes d’un pari, ainsi que les points fixes, dans l’onglet Paris ; les résultats des paris non reliés (top d’un sondage, paris ponctuels) et de l’entartage, dans leur page Résultat. Les cotes d’un pari sont figées dès qu’un premier joueur a parié dessus.</p></div>";
+      "Ailleurs : les dates, le coefficient et les barèmes d’un pari, ainsi que les points fixes, dans l’onglet Paris ; les résultats des paris non reliés (top d’un sondage, paris ponctuels) et de l’entartage, dans leur page Résultat. Les cotes d’un pari sont figées dès qu’un premier joueur a parié dessus, sauf celles de « Le prochain qui se désiste », qui suivent le tableau jusqu’à la clôture.</p></div>";
 
     // Étapes : chaque case liste les données qu'elle utilise et les paris qu'elle résout.
     const parisDe = (k) => t.paris.filter((p) => (t.liens[p.lien] || {}).etape === k);
