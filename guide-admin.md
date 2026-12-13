@@ -266,19 +266,23 @@ Vérifie les dates du brouillon, puis publie-le, avec la case **Prévenir les jo
 
 Plus un candidat est bas dans les sondages, plus il a de chances de se retirer : sa cote est l'inverse de son intention de vote au 1er tour (colonne 1er tour « Sondage % » du tableau).
 
-- Cote d'un candidat : 25 % ÷ (intention + 1), au dixième, entre 1 et 99 %. Un candidat absent des sondages compte 0 %.
+- Cote d'un candidat : 25 % pour un absent des sondages (0 %), divisée par 5 tous les 15 points d'intention, soit 25 % × 5^(−intention ÷ 15), au dixième, entre 1 et 99 %.
 - « Personne avant la clôture » : 20 %.
 - Chaque cote est propre au candidat : elle ne dépend pas du nombre de candidats, et le total ne fait pas 100 %. Un seul candidat gagne, le total ne sert à rien.
 
 | Intention | Cote | Points |
 |---|---|---|
 | Absent des sondages | 25 % | 40 |
-| 0,5 % | 16,7 % | 60 |
-| 1 % | 12,5 % | 80 |
-| 2 % | 8,3 % | 120 |
-| 3 % | 6,3 % | 159 |
-| 5 % | 4,2 % | 238 |
-| 8 % et plus | 2,8 % ou moins | 300 |
+| 1 % | 22,5 % | 44 |
+| 2 % | 20,2 % | 50 |
+| 3 % | 18,1 % | 55 |
+| 5 % | 14,6 % | 68 |
+| 8 % | 10,6 % | 94 |
+| 10 % | 8,5 % | 118 |
+| 12 % | 6,9 % | 145 |
+| 15 % | 5 % | 200 |
+| 18 % | 3,6 % | 278 |
+| 20 % et plus | 2,9 % ou moins | 300 |
 | Personne | 20 % | 50 |
 
 Ces cotes suivent le tableau à chaque enregistrement, même après les premiers paris, sans confirmation, et jusqu'à la clôture ; elles sont figées à la clôture. Les points se calculent avec les cotes figées à la clôture : le gain affiché à un joueur peut donc changer après son pari. Un ancien pari sans cotes, déjà résolu avec des points fixes, garde ses points fixes.

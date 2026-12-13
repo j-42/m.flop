@@ -1623,16 +1623,18 @@ function cotesT1(ctx) {
 }
 
 // « Le prochain qui se désiste » : plus un candidat est bas dans les sondages, plus il a de chances de se retirer.
-// Cote propre à chaque candidat, indépendante du nombre de candidats : COTE_BASE_DESISTEMENT ÷ (intention de vote
-// au 1er tour + 1), 0 % pour un absent des sondages. Bornée entre 1 et 99 %, au dixième. Les cotes ne font pas 100 %
-// au total. « Personne avant la clôture » : PCT_PERSONNE_DESISTEMENT %.
+// Cote propre à chaque candidat, indépendante du nombre de candidats : COTE_BASE_DESISTEMENT % pour un absent des
+// sondages (0 %), divisée par 5 tous les PAS_DESISTEMENT points d'intention de vote au 1er tour :
+// 25 % × 5^(−intention ÷ 15). Soit 40 points pour un absent, 200 à 15 %, 300 (plafond) à partir de 20 % environ.
+// Bornée entre 1 et 99 %, au dixième. Les cotes ne font pas 100 % au total. « Personne » : PCT_PERSONNE_DESISTEMENT %.
 const PCT_PERSONNE_DESISTEMENT = 20;
 const COTE_BASE_DESISTEMENT = 25;
+const PAS_DESISTEMENT = 15;
 function cotesDesistement(liste) {
   const cotes = {};
   liste.forEach((c) => {
     const x = c.intention_t1 === null || c.intention_t1 === undefined || !isFinite(Number(c.intention_t1)) ? 0 : Math.max(0, Number(c.intention_t1));
-    cotes[c.id] = Math.min(99, Math.max(1, Math.round((COTE_BASE_DESISTEMENT / (x + 1)) * 10) / 10));
+    cotes[c.id] = Math.min(99, Math.max(1, Math.round(COTE_BASE_DESISTEMENT * Math.pow(5, -x / PAS_DESISTEMENT) * 10) / 10));
   });
   return cotes;
 }
