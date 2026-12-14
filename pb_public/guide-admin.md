@@ -74,7 +74,7 @@ Dès qu'un premier joueur a parié :
 
 Le titre, la description et les libellés restent modifiables sans confirmation. Une nouvelle réponse s'ajoute librement à un pari ouvert de type oui ou non, à « Mon vote », au nombre de parrainages, au prochain qui se présente et au prochain entarté ; sur les autres paris à choix, elle demande la même confirmation, et les probabilités doivent toujours faire environ 100 % ensemble.
 
-Les cotes d'un pari relié au tableau sont figées au premier pari : elles ne suivent plus le tableau. Exception : « Le prochain qui se désiste » (voir [Les cotes du prochain désistement](#les-cotes-du-prochain-désistement)).
+Les cotes d'un pari relié au tableau sont figées au premier pari : elles ne suivent plus le tableau. Exceptions : « Le prochain qui se désiste » et « Les ralliements » (voir [Les cotes du prochain désistement](#les-cotes-du-prochain-désistement)).
 
 ## Créer et publier un pari
 
@@ -83,6 +83,8 @@ Les cotes d'un pari relié au tableau sont figées au premier pari : elles ne su
 3. Renseigne le titre, la description, l'étape, les dates d'ouverture et de clôture, et le coefficient. Un nouveau pari est créé dans l'étape en cours. Choisir une étape remplit l'ouverture et la clôture : voir [Le calendrier de l'élection](#le-calendrier-de-lélection).
 4. Remplis les cotes si le pari en demande. L'aperçu à côté de chaque cote montre le gain correspondant.
 5. Coche **Publié** et enregistre. Laisse cochée « Prévenir les joueurs par email » pour annoncer le pari : voir [Emails aux joueurs](#emails-aux-joueurs).
+
+Le type « Oui ou non, par candidat » sert à une liste de noms : pour chacun, le joueur répond oui ou non. Pour une seule question oui/non, choisis « Un seul choix » avec deux réponses, « Oui » et « Non », et leurs probabilités.
 
 Le jeu refuse la publication si une cote manque, s'il n'y a pas assez de réponses, ou si les cotes d'un pari à choix ne font pas environ 100 %, à 5 points près. Pour un classement, c'est 100 % par place. Ce contrôle de somme ne s'applique pas aux paris reliés, dont les cotes calculées peuvent dépasser 100 % de quelques points.
 
@@ -285,6 +287,8 @@ Plus un candidat est bas dans les sondages, plus il a de chances de se retirer :
 | 20 % et plus | 2,9 % ou moins | 300 |
 | Personne | 20 % | 50 |
 
+Le pari « Les ralliements » utilise les mêmes cotes, comme probabilité qu'un candidat se retire : un retrait ou un ralliement juste rapporte les points de la cote ; « Ne se retire pas » juste rapporte 2 points ; le bon rallié ajoute 60 points. Ces deux derniers se règlent dans la page Modifier du pari.
+
 Ces cotes suivent le tableau à chaque enregistrement, même après les premiers paris, sans confirmation, et jusqu'à la clôture ; elles sont figées à la clôture. Les points se calculent avec les cotes figées à la clôture : le gain affiché à un joueur peut donc changer après son pari. Un ancien pari sans cotes, déjà résolu avec des points fixes, garde ses points fixes.
 
 ## Saisir les résultats
@@ -311,7 +315,7 @@ Une correction se fait de la même façon : saisis le bon résultat, tout est re
 | Combien de candidats sur la liste officielle ? | Estimation | Un nombre | Aucune | Date prévue | Nombre de candidats « Officiel », case liste officielle cochée |
 | Le prochain qui se désiste | Un seul choix | Candidats en lice à l'ouverture, et « Personne avant la clôture » | À l'inverse des sondages, suivent le tableau jusqu'à la clôture | Le jour du premier retrait, ou la date prévue | Le premier retiré, ou « Personne » |
 | Le prochain qui se présente | Un seul choix | Pressentis, « Personne avant la clôture », ou un nom écrit par le joueur | Aucune : points fixes ; un nom écrit rapporte les points d'un nom ajouté (le double par défaut) | Le jour de la première déclaration, ou la date prévue | Le premier candidat du tableau déclaré, pressenti ou non, ou « Personne » |
-| Les ralliements | Ralliements | Candidats en lice à l'ouverture | Aucune, barème fixe | Date prévue, ou clôture anticipée | Dates de retrait et ralliements du tableau |
+| Les ralliements | Ralliements | Candidats en lice à l'ouverture | Probabilité de se retirer, comme le désistement, qui suit le tableau jusqu'à la clôture | Date prévue, ou clôture anticipée | Dates de retrait et ralliements du tableau |
 | Le prochain entarté | Un seul choix | Tous les noms | Aucune : points fixes | Clôture anticipée à la date de l'entartage | Saisi à la main |
 | Top 5 du prochain sondage | Top | Saisies à la main dans le pari | Aucune, barème fixe | Avant la publication du sondage | Saisi à la main : le top et les scores |
 | Podium, flop 3, premier du 1er tour, Boulet (pire score) | Classement ou choix | Candidats du 1er tour | Calculées depuis les intentions | 18 avril 2027, 20 h | Scores du 1er tour |
@@ -411,12 +415,12 @@ Saisis le résultat du 2nd tour des deux finalistes (total 100 %), le vote blanc
 | Type | Calcul des points |
 |---|---|
 | Un seul choix | 10 ÷ probabilité de la réponse, au plus 300 points. Désistement : probabilité à l'inverse des sondages (voir plus haut). Sans cote (candidature, entartage) : un nombre de points fixe par bonne réponse, 100 par défaut ; un nom écrit par le joueur (candidature) : le double par défaut |
-| Oui ou non | Pour chaque bonne réponse, 10 ÷ probabilité de cette réponse ; la probabilité du non est le reste jusqu'à 100 % |
+| Oui ou non, par candidat | Une liste de noms, le joueur répond oui ou non pour chacun. Pour chaque bonne réponse, 10 ÷ probabilité de cette réponse ; la probabilité du non est le reste jusqu'à 100 % |
 | Classement | Bonne place : 10 ÷ probabilité ; présent mais mal placé : la moitié |
 | Estimation | 100 moins les « points retirés par unité d'écart » fois l'écart, jamais sous 0 |
 | Scores | Chaque candidat est noté sur 100 : 100 moins les « points retirés par point d'écart » fois l'écart en points de %, au dixième près, jamais sous 0. Le joueur gagne la moyenne des notes. Un score laissé vide compte 0. Exemple à 10 : écarts de 2, 0 et 4 points, notes 80, 100 et 60, moyenne 80 |
 | Nombres | Pour chaque candidat donné, 100 moins 200 fois l'écart divisé par le vrai nombre, pris à au moins 100 ; le joueur gagne la moyenne, plus le bonus par nombre tout pile, 200 par défaut |
-| Ralliements | Par candidat, bonne issue : « reste » 2, retrait 40, ralliement 40, plus 60 pour le bon rallié. Valeurs réglables dans le pari |
+| Ralliements | Par candidat, bonne issue : retrait ou ralliement juste, les points de la cote du candidat (comme le désistement : 40 pour un absent des sondages, 200 à 15 %, 300 à partir de 20 %) ; « reste » 2 ; plus 60 pour le bon rallié. « Reste » et bonus réglables dans le pari. Un ancien pari sans cotes garde son barème (retrait 40, ralliement 40) |
 | Top | Par nom : bonne place 30, mal placé 10, plus pour un score donné 20 moins 10 par point d'écart. Valeurs réglables dans le pari |
 | Mon vote | Sans points |
 

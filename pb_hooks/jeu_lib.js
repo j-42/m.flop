@@ -217,9 +217,12 @@ function pointsBruts(pari, reponse, resultat) {
     const rallies = resultat.rallies || {};
     const choix = reponse.choix || {};
     const vers = reponse.rallies || {};
+    // Retrait ou ralliement juste : les points de la cote du candidat (cotesDesistement, cotes vivantes), sinon le barème
+    // (ancien pari sans cotes). « Reste » : barème. Bon rallié : bonus du barème en plus.
     Object.keys(choix).forEach((id) => {
       if (!issues[id] || choix[id] !== issues[id]) return;
-      brut += cfg[issues[id]];
+      const o = trouverOption(options, id);
+      brut += issues[id] !== "reste" && o && o.pct !== null && o.pct !== undefined ? pointsProba(o.pct) : cfg[issues[id]];
       if (issues[id] === "ralliement" && vers[id] && vers[id] === rallies[id]) brut += cfg.bonus_rallie;
     });
   } else if (pari.type === "top") {
@@ -599,7 +602,9 @@ function normaliserPari(b) {
         pct = Number(String(o.pct).replace(",", "."));
         if (!isFinite(pct) || pct < 1 || pct > 99) throw erreur("La probabilité de « " + label + " » doit être entre 1 et 99 %.");
       }
-      const opt = { id: id, label: label, pct: ["scores", "vote", "nombres", "ralliements", "top"].indexOf(b.type) >= 0 ? null : pct };
+      // Ralliements : une cote seulement pour le pari relié (probabilité de se retirer, cotesDesistement).
+      const sansPct = ["scores", "vote", "nombres", "top"].indexOf(b.type) >= 0 || (b.type === "ralliements" && !((b.config || {}).lien === "ralliements"));
+      const opt = { id: id, label: label, pct: sansPct ? null : pct };
       if (o.ajoute && dateMs(o.ajoute)) opt.ajoute = versISO(o.ajoute);
       options.push(opt);
     });
@@ -678,7 +683,7 @@ function normaliserPari(b) {
     }
     // Cotes vivantes (désistement) : les cotes remplacent les points fixes dès que chaque réponse a sa cote.
     // Un ancien pari sans cotes (points fixes) garde ses points fixes.
-    if (lien.cotesVivantes) {
+    if (lien.cotesVivantes && b.type === "choix") {
       if (options.length && options.every((o) => o.pct !== null)) delete config.points_fixes;
       else if (config.points_fixes === undefined) config.points_fixes = 100;
       delete config.pct_ajout;
@@ -1349,7 +1354,7 @@ const BORD_SOURCE = { gauche: "gauche", ecolo: "ecolo", centre: "centre", droite
 // La source classe l'extrême gauche avec la gauche : on la repère par le parti.
 const PARTIS_EXTREME_GAUCHE = /lutte ouvri|npa|r[ée]volution permanente|parti ouvrier ind[ée]pendant/i;
 
-const NOMS_TYPES = { choix: "Un seul choix", oui_non: "Oui ou non", classement: "Classement", estimation: "Estimation", vote: "Mon vote", scores: "Scores", nombres: "Nombres", ralliements: "Ralliements", top: "Top" };
+const NOMS_TYPES = { choix: "Un seul choix", oui_non: "Oui ou non, par candidat", classement: "Classement", estimation: "Estimation", vote: "Mon vote", scores: "Scores", nombres: "Nombres", ralliements: "Ralliements", top: "Top" };
 const BLANC = { id: "x_blanc", label: "Vote blanc" };
 const ABSTENTION = { id: "x_abstention", label: "Abstention" };
 const PERSONNE = { id: "x_personne", label: "Personne avant la clôture" };
@@ -1825,8 +1830,9 @@ const LIENS = {
     resultat: (ctx, p) => premierEvenement(ctx, p, "date_declaration", true),
   },
   ralliements: {
-    nom: "Les ralliements", type: "ralliements",
-    options: (ctx, p) => optionsCandidats(enLiceAOuverture(ctx, p), null),
+    // Cotes : probabilité de se retirer, la même que pour le prochain désistement, vivantes jusqu'à la clôture.
+    nom: "Les ralliements", type: "ralliements", cotesVivantes: true,
+    options: (ctx, p) => { const l = enLiceAOuverture(ctx, p); return optionsCandidats(l, cotesDesistement(l)); },
     // Une fois le pari clos : retiré avant la clôture, avec ou sans ralliement, sinon « ne se retire pas ».
     resultat: (ctx, p) => {
       const cloture = dateMs(p.cloture);

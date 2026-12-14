@@ -221,6 +221,37 @@ def main():
     appel("POST", "/api/jeu/admin/tableau", {"candidats": t["candidats"], "supprimes": [], "scrutin": t.get("scrutin", {})}, ta)
     appel("POST", "/api/jeu/admin/supprimer-pari", {"pari": pd, "forcer": True}, ta)
 
+    # « Les ralliements » : retrait juste = points de la cote du candidat (même cote que le désistement).
+    maintenant = datetime.now(timezone.utc)
+    ral = {"titre": "Ralliements de test", "description": "", "type": "ralliements", "phase": "campagne",
+           "ouverture": iso(maintenant - timedelta(days=2)), "cloture": iso(maintenant + timedelta(days=5)),
+           "coef": 1, "statut": "publie", "config": {"lien": "ralliements", "pts_reste": 2, "pts_retrait": 40, "pts_ralliement": 40, "bonus_rallie": 60}, "options": []}
+    code, r = appel("POST", "/api/jeu/admin/pari", ral, ta)
+    pr_id = r.get("id")
+    t = appel("GET", "/api/jeu/admin/tableau", jeton=ta)[1]
+    origine = [dict(c) for c in t["candidats"]]
+    code, e = appel("GET", "/api/jeu/etat", jeton=tj)
+    pp = next((x for x in e.get("paris", []) if x["id"] == pr_id), {})
+    cible_r = pp["options"][0]["id"]
+    for c in t["candidats"]:
+        if c["id"] == cible_r: c["intention_t1"] = 15
+    appel("POST", "/api/jeu/admin/tableau", {"candidats": t["candidats"], "supprimes": [], "scrutin": t.get("scrutin", {})}, ta)
+    code, e = appel("GET", "/api/jeu/etat", jeton=tj)
+    pp = next((x for x in e.get("paris", []) if x["id"] == pr_id), {})
+    verifier("ralliements : cote du candidat à 15 % = 5 %", next(o["pct"] for o in pp["options"] if o["id"] == cible_r) == 5, pp["options"][:2])
+    code, r = appel("POST", "/api/jeu/parier", {"pari": pr_id, "reponse": {"choix": {cible_r: "retrait"}}}, tj)
+    verifier("ralliements : pari du joueur", code == 200, r)
+    for c in t["candidats"]:
+        if c["id"] == cible_r: c["date_retrait"] = datetime.now(timezone(timedelta(hours=1))).strftime("%Y-%m-%d")
+    appel("POST", "/api/jeu/admin/tableau", {"candidats": t["candidats"], "supprimes": [], "scrutin": t.get("scrutin", {}), "confirmer": True}, ta)
+    time.sleep(1)
+    appel("POST", "/api/jeu/admin/clore", {"pari": pr_id}, ta)
+    code, e = appel("GET", "/api/jeu/etat", jeton=tj)
+    pp = next((x for x in e.get("paris", []) if x["id"] == pr_id), {})
+    verifier("ralliements : retrait juste = points de la cote (200)", pp.get("etat") == "resolu" and (pp.get("monProno") or {}).get("points") == 200, (pp.get("etat"), pp.get("monProno")))
+    appel("POST", "/api/jeu/admin/supprimer-pari", {"pari": pr_id, "forcer": True}, ta)
+    appel("POST", "/api/jeu/admin/tableau", {"candidats": origine, "supprimes": [], "scrutin": t.get("scrutin", {})}, ta)
+
     # Journal des réponses et nouvelle manche, sur « Le prochain entarté » (résultat saisi à la main).
     maintenant = datetime.now(timezone.utc)
     entarte = {"titre": "Entartage de test", "description": "", "type": "choix", "phase": "campagne",

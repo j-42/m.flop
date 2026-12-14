@@ -23,7 +23,7 @@
   };
 
   const PHASES = { campagne: "Campagne", parrainages: "Parrainages", premier_tour: "1er tour", second_tour: "2nd tour" };
-  const TYPES = { choix: "Un seul choix", oui_non: "Oui ou non", classement: "Classement", estimation: "Estimation", scores: "Scores", nombres: "Nombres", ralliements: "Ralliements", top: "Top d’un sondage", vote: "Mon vote" };
+  const TYPES = { choix: "Un seul choix", oui_non: "Oui ou non, par candidat", classement: "Classement", estimation: "Estimation", scores: "Scores", nombres: "Nombres", ralliements: "Ralliements", top: "Top d’un sondage", vote: "Mon vote" };
   const ISSUES = { reste: "Ne se retire pas", retrait: "Se retire sans se rallier", ralliement: "Se retire et se rallie" };
   const ISSUES_COURT = { reste: "Reste", retrait: "Se retire", ralliement: "Se rallie" };
   const STATUTS_CANDIDAT = { declare: "Déclaré", pressenti: "Pressenti", officiel: "Sur la liste officielle", non_retenu: "Non retenu", retire: "Retiré" };
@@ -49,7 +49,7 @@
     parrainages_nb: ["Le nombre de parrainages", "nombres"],
     desistement: ["Le prochain qui se désiste", "choix", "inverse"],
     candidature: ["Le prochain qui se présente", "choix", "fixe"],
-    ralliements: ["Les ralliements", "ralliements"],
+    ralliements: ["Les ralliements", "ralliements", "inverse"],
     entartage: ["Le prochain entarté", "choix", "fixe"],
   };
   // Liens dont les réponses viennent du tableau mais dont les cotes se saisissent dans le pari.
@@ -1192,6 +1192,10 @@
     if (p.type === "nombres") return "Donne un nombre pour les candidats de ton choix. Pour chacun, tu pars de 100 points et tu en perds selon l’écart, en proportion du vrai nombre. Tu gagnes la moyenne, plus " + nb(Number(p.config.bonus_pile === undefined ? 200 : p.config.bonus_pile)) + " points pour chaque nombre tout pile." + c;
     if (p.type === "ralliements") {
       const b = p.config || {};
+      if ((p.options || []).some((o) => o.pct !== null && o.pct !== undefined)) {
+        return "Pour les candidats de ton choix : ira-t-il au bout, se retirera-t-il, se ralliera-t-il ? Un retrait ou un ralliement juste rapporte les points affichés sur chaque candidat : plus il est haut dans les sondages, moins il a de chances de se retirer, plus il rapporte. Ces points suivent les sondages jusqu’à la clôture. « Reste » juste : " +
+          (b.pts_reste === undefined ? 2 : b.pts_reste) + " points. Bon rallié : " + (b.bonus_rallie === undefined ? 60 : b.bonus_rallie) + " points en plus." + c;
+      }
       return "Pour les candidats de ton choix : ira-t-il au bout, se retirera-t-il, se ralliera-t-il ? Bonne issue : " + (b.pts_reste === undefined ? 2 : b.pts_reste) + " points pour « reste », " +
         (b.pts_retrait === undefined ? 40 : b.pts_retrait) + " pour un retrait, " + (b.pts_ralliement === undefined ? 40 : b.pts_ralliement) + " pour un ralliement, plus " + (b.bonus_rallie === undefined ? 60 : b.bonus_rallie) + " si tu as trouvé à qui il se rallie." + c;
     }
@@ -1302,7 +1306,8 @@
         champFiltre(p) + '<div class="oui-non">' +
         opts.map((o) => {
           const v = c[o.id] || "";
-          return '<div class="ligne-on ligne-ral" data-nom="' + esc(norm(o.label)) + '"><span class="nom">' + esc(o.label) + "<small>" + esc(partiDe(o.id)) + "</small></span>" +
+          const gainRetrait = o.pct !== null && o.pct !== undefined ? " · se retire : +" + nb(avecCoef(p, pointsProba(o.pct))) + " (" + pctTxt(o.pct) + ")" : "";
+          return '<div class="ligne-on ligne-ral" data-nom="' + esc(norm(o.label)) + '"><span class="nom">' + esc(o.label) + "<small>" + esc(partiDe(o.id)) + esc(gainRetrait) + "</small></span>" +
             '<div class="segment segment-3" role="group" aria-label="' + esc(o.label) + '">' +
             Object.keys(ISSUES_COURT).map((k) => '<button type="button" aria-pressed="' + (v === k) + '" data-action="ral" data-val="' + k + '" data-pari="' + esc(p.id) + '" data-option="' + esc(o.id) + '" data-cle="ral-' + k + "-" + esc(o.id) + '" title="' + esc(ISSUES[k]) + '"' + dis + ">" + ISSUES_COURT[k] + "</button>").join("") +
             "</div>" +
@@ -1986,9 +1991,9 @@
       "<p>Sur la page de chaque pari, l’historique de tes réponses indique celle qui compte : la dernière donnée au plus tard à la clôture.</p>" +
       '<h3 id="r-nombres">Nombres de parrainages</h3><p>Pour les candidats de ton choix, tu devines leur nombre de parrainages validés par le Conseil constitutionnel. Pour chacun, tu pars de 100 points et tu en perds selon l’écart, en proportion du vrai nombre : tu tombes à 0 quand tu te trompes de la moitié. Tu gagnes la moyenne de tes réponses, plus un gros bonus pour chaque nombre tout pile. Seuls sont proposés les candidats qui ont une chance réelle d’avoir leurs 500 signatures : pour un candidat sans soutien, répondre 0 serait trop facile.</p>' +
       '<p class="discret">Exemple : 900 pour un candidat qui en a 800, c’est 25 points de perdus, donc 75. Un nombre exact rapporte en plus le bonus affiché sur le pari, 200 points par défaut.</p>' +
-      '<h3 id="r-ralliements">Ralliements</h3><p>Pour les candidats de ton choix : ira-t-il jusqu’au bout, se retirera-t-il sans soutenir personne, ou se retirera-t-il en se ralliant à un autre ? Si tu prévois un ralliement, dis à qui. Chaque bonne issue rapporte les points affichés sur le pari ; un ralliement avec le bon rallié rapporte un bonus en plus. « Ne se retire pas » rapporte peu, car c’est le plus probable.</p>' +
+      '<h3 id="r-ralliements">Ralliements</h3><p>Pour les candidats de ton choix : ira-t-il jusqu’au bout, se retirera-t-il sans soutenir personne, ou se retirera-t-il en se ralliant à un autre ? Si tu prévois un ralliement, dis à qui. Un retrait ou un ralliement juste rapporte les points affichés sur chaque candidat, calculés comme pour « Le prochain qui se désiste » : plus il est haut dans les sondages, moins il a de chances de se retirer, plus il rapporte (40 points pour un absent des sondages, 200 à 15 %, 300 à partir de 20 %). Ces points suivent les sondages jusqu’à la clôture. Un ralliement avec le bon rallié rapporte un bonus en plus, affiché sur le pari. « Ne se retire pas » rapporte peu, car c’est le plus probable.</p>' +
       '<h3 id="r-top">Top d’un sondage</h3><p>Tu places les premiers d’un prochain sondage dans l’ordre. Un nom à la bonne place et un nom présent mais mal placé rapportent les points affichés sur le pari. En bonus, tu peux donner le score de chacun : plus tu es proche, plus tu gagnes.</p>' +
-      '<h3 id="r-oui-non">Oui ou non</h3><p>Pour chaque nom de la liste, tu réponds oui ou non, ou tu passes. Tu réponds pour autant de noms que tu veux. La probabilité affichée est celle du oui ; celle du non est le reste jusqu’à 100 %. Chaque bonne réponse rapporte ses points, ils s’additionnent, et une mauvaise réponse ne coûte rien.</p>' +
+      '<h3 id="r-oui-non">Oui ou non, par candidat</h3><p>Pour chaque nom de la liste, tu réponds oui ou non, ou tu passes. Tu réponds pour autant de noms que tu veux. La probabilité affichée est celle du oui ; celle du non est le reste jusqu’à 100 %. Chaque bonne réponse rapporte ses points, ils s’additionnent, et une mauvaise réponse ne coûte rien.</p>' +
       '<p class="discret">Exemple : un candidat est donné à 30 % d’avoir ses signatures. Un oui juste rapporte 10 ÷ 0,30, soit 33 points. Un non juste rapporte 10 ÷ 0,70, soit 14 points. Comme ce pari compte beaucoup de noms, il a souvent un coefficient réduit.</p>' +
       '<h3 id="r-classement">Classement</h3><p>Tu places des noms dans l’ordre, par exemple le podium ou le flop 3 du 1er tour. La probabilité affichée est celle que le nom figure dans ce classement.</p>' +
       "<ul><li>Nom à la bonne place : 10 ÷ probabilité.</li><li>Nom présent dans le classement mais mal placé : la moitié.</li><li>Nom absent du classement : 0.</li></ul>" +
@@ -2216,7 +2221,8 @@
       "<small>" + (lien ? "Les réponses, les cotes et le résultat viennent du tableau des candidats." : "Un pari relié se remplit tout seul depuis le tableau des candidats.") + "</small></label>" +
       '<label class="champ"><span>Titre</span><input type="text" maxlength="150" value="' + esc(ed.titre) + '" data-ed="titre" data-cle="ed-titre"></label>' +
       '<label class="champ"><span>Description</span><textarea maxlength="2000" data-ed="description" data-cle="ed-description">' + esc(ed.description) + "</textarea><small>Ce que les joueurs doivent savoir pour parier : la question précise, la source du résultat.</small></label>" +
-      '<div class="grille-2"><label class="champ"><span>Type</span>' + (ed.nbParieurs || lien ? '<input type="text" value="' + esc(TYPES[ed.type]) + '" disabled>' : choixSelect("type", TYPES, ed.type)) + "</label>" +
+      '<div class="grille-2"><label class="champ"><span>Type</span>' + (ed.nbParieurs || lien ? '<input type="text" value="' + esc(TYPES[ed.type]) + '" disabled>' : choixSelect("type", TYPES, ed.type)) +
+        (ed.type === "oui_non" ? "<small>Une liste de noms : pour chacun, le joueur répond oui ou non. Pour une seule question oui/non, choisis plutôt « Un seul choix » avec deux réponses, « Oui » et « Non », et leurs probabilités.</small>" : "") + "</label>" +
       '<div class="champ"><span>Étape</span>' + choixSelect("phase", PHASES, ed.phase).replace("<select ", '<select aria-label="Étape" ') + aideEtape(ed) + "</div>" +
       champDate("ouverture", "Ouverture", ed.ouverture, "") +
       champDate("cloture", aLEvenement(ed) ? "Clôture au plus tard" : "Clôture", ed.cloture, aLEvenement(ed)
@@ -2262,6 +2268,9 @@
       if (ed.type === "ralliements") {
         html += '<fieldset><legend>Barème des ralliements</legend><div class="grille-2">' +
           champCfg("pts_reste", "« Ne se retire pas » juste", "Faible : c’est l’issue la plus probable.") +
+          (cfg.lien === "ralliements"
+            ? '<p class="discret petit" style="grid-column:1/-1">Retrait ou ralliement juste : les points de la cote du candidat, la même que pour le prochain désistement (40 points pour un absent des sondages, 200 à 15 %, 300 à partir de 20 %). Les deux champs ci-dessous ne servent qu’à un ancien pari sans cotes.</p>'
+            : "") +
           champCfg("pts_retrait", "« Se retire sans se rallier » juste") +
           champCfg("pts_ralliement", "« Se retire et se rallie » juste") +
           champCfg("bonus_rallie", "Bonus du bon rallié", "En plus, si le joueur a trouvé à qui il se rallie.") + "</div></fieldset>";
@@ -2459,13 +2468,15 @@
     if (lienManuel(lien)) return optionsRelieesManuelles(ed);
     if (lienFixe(lien)) return optionsRelieesFixes(ed);
     const inverse = lienInverse(lien);
-    const avecPct = ed.type === "choix" || ed.type === "oui_non" || ed.type === "classement";
+    const avecPct = ed.type === "choix" || ed.type === "oui_non" || ed.type === "classement" || inverse;
     let html = "<fieldset><legend>Réponses possibles (" + ed.options.length + ")</legend>" +
       '<p class="discret petit">Elles viennent du <a href="#/admin/candidats">tableau des candidats</a>' + (avecPct ? ", avec leurs cotes" : "") +
       (inverse
-        ? ". Les candidats en lice à l’ouverture du pari, et « Personne avant la clôture » à 20 %. Le pari se clôt tout seul quand tu saisis une date de retrait pour l’un d’eux dans le tableau. " +
+        ? (lien === "ralliements"
+            ? ". Les candidats en lice à l’ouverture du pari. La cote est la probabilité de se retirer, la même que pour le prochain désistement : un retrait ou un ralliement juste rapporte les points de cette cote. "
+            : ". Les candidats en lice à l’ouverture du pari, et « Personne avant la clôture » à 20 %. Le pari se clôt tout seul quand tu saisis une date de retrait pour l’un d’eux dans le tableau. ") +
           "Cotes à l’inverse des sondages du 1er tour : 25 % pour un absent des sondages, divisé par 5 tous les 15 points d’intention (5 % à 15 %, 2,9 % à 20 %). Elles ne dépendent pas du nombre de candidats et ne font pas 100 % au total. " +
-          "Elles suivent le tableau à chaque enregistrement, même après les premiers paris, jusqu’à la clôture. Un pari plus ancien, déjà résolu avec des points fixes, les garde.</p>"
+          "Elles suivent le tableau à chaque enregistrement, même après les premiers paris, jusqu’à la clôture. Un pari plus ancien, déjà résolu sans cotes, garde son barème.</p>"
         : ". Elles sont remises à jour à chaque enregistrement du tableau ou de ce pari, tant que personne n’a parié." +
           (ed.type === "oui_non" || ed.type === "vote" ? " Ensuite, seuls les nouveaux noms sont ajoutés, jusqu’à la clôture." : " Ensuite, elles sont figées.") + "</p>");
     if (!ed.options.length) {
@@ -2588,7 +2599,7 @@
       vote_t2: { reponses: "Les deux finalistes, puis tous les autres candidats du tableau, plus Vote blanc et Abstention.", cotes: "Pas de cote : ce pari ne rapporte pas de points.", resultat: "Affichage seulement : la " + COL.resT2 + ", le vote blanc et l’abstention du 2nd tour." + Q2 },
       desistement: { reponses: enLice + " Plus « Personne ».", cotes: "Calculées par le jeu à l’inverse de la " + COL.sondT1 + " du tableau : 25 % pour un absent des sondages, divisé par 5 tous les 15 points d’intention ; « Personne » : 20 %. Elles suivent le tableau jusqu’à la clôture, même après les premiers paris.", resultat: "Le premier candidat qui reçoit une date dans la " + COL.retire + " du tableau, entre l’ouverture et la clôture du pari. Le pari se clôt tout seul à ce moment. Sans retrait à la clôture : « Personne »." },
       candidature: { reponses: "Les candidats du tableau au statut « Pressenti », plus « Personne ». Chaque joueur peut aussi écrire un nom absent de la liste.", cotes: fixes + " Un nom écrit par le joueur rapporte les points d’un nom ajouté, réglés au même endroit.", resultat: "Le premier candidat du tableau, pressenti ou non, qui reçoit une date de déclaration (" + COL.declare + ") entre l’ouverture et la clôture du pari. Le pari se clôt tout seul à ce moment. Un nom écrit par un joueur gagne s’il correspond à ce candidat (accents et majuscules ignorés) ou si tu le valides dans la page Résultat. Sans déclaration à la clôture : « Personne »." },
-      ralliements: { reponses: enLice, cotes: bareme, resultat: "À la clôture du pari, pour chaque candidat : « reste » s’il n’a pas de date dans la " + COL.retire + " avant la clôture ; sinon « se rallie » à la personne indiquée dans la " + COL.rallie + ", ou « se retire » si elle est vide." },
+      ralliements: { reponses: enLice, cotes: "Retrait ou ralliement juste : les points de la cote du candidat, calculée comme pour le prochain désistement à l’inverse de la " + COL.sondT1 + " du tableau ; elles suivent le tableau jusqu’à la clôture. « Reste » et bonus du bon rallié : barème du pari (page Modifier).", resultat: "À la clôture du pari, pour chaque candidat : « reste » s’il n’a pas de date dans la " + COL.retire + " avant la clôture ; sinon « se rallie » à la personne indiquée dans la " + COL.rallie + ", ou « se retire » si elle est vide." },
       entartage: { reponses: "Tous les candidats du tableau. Les joueurs peuvent en ajouter.", cotes: fixes, resultat: "Saisi à la main dans la page Résultat de ce pari." },
     };
     return map[lien] || { reponses: "Saisies dans " + ICI + ".", cotes: "Saisies dans " + ICI + ".", resultat: "Saisi à la main dans la page Résultat de ce pari." };
