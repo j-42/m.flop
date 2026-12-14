@@ -194,7 +194,7 @@ L’historique des candidatures vient de `data/candidatures.json`. La règle ne 
 
 **Co-admin, changement de guilde** : onglet **Joueurs** de l’administration du jeu. Changer la guilde d’un joueur fait compter tous ses points pour sa nouvelle guilde.
 
-**Duels** : un joueur lance un seul duel par pari, mais peut être défié par plusieurs joueurs. Les points gagnés par le gagnant (20 par défaut) et perdus par le perdant (0 par défaut) se règlent dans l’onglet **Paris**, carte **Duels** ; ils s’appliquent à tous les duels, y compris ceux déjà joués. À égalité, rien ne bouge ; si l’un des deux n’a pas parié, le duel est annulé.
+**Duels** : un joueur lance un seul duel par pari, contre un joueur qui a déjà parié dessus, mais peut être défié par plusieurs joueurs. Les points gagnés par le gagnant (20 par défaut) et perdus par le perdant (0 par défaut) se règlent dans l’onglet **Paris**, carte **Duels** ; ils s’appliquent à tous les duels, y compris ceux déjà joués. À égalité, rien ne bouge ; si l’un des deux n’a pas parié, le duel est annulé.
 
 Les règles complètes, côté joueur, sont dans la page **Règles** de l’application : calcul des points, types de paris, grades, duels, guildes, trophées.
 

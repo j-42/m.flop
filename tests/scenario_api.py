@@ -50,6 +50,11 @@ def iso(dt):
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
+def acc_admin_id(jeton):
+    code, e = appel("GET", "/api/jeu/etat", jeton=jeton)
+    return e["moi"]["id"]
+
+
 def main():
     code, acc = appel("GET", "/api/jeu/accueil")
     if code != 200:
@@ -91,6 +96,8 @@ def main():
     verifier("pari d'un joueur", code == 200, r)
     code, r = appel("POST", "/api/jeu/parier", {"pari": pid, "reponse": {"option": "x_a"}}, tj)
     verifier("changement d'avis", code == 200, r)
+    code, r = appel("POST", "/api/jeu/duel", {"pari": pid, "adversaire": acc_admin_id(ta)}, tj)
+    verifier("duel refusé contre un joueur qui n'a pas parié", code == 400 and "pas encore parié" in r.get("message", ""), r)
     code, r = appel("POST", "/api/jeu/parier", {"pari": pid, "reponse": {"option": "x_inconnu"}}, tj)
     verifier("réponse hors liste refusée", code == 400, r)
 

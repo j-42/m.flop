@@ -1670,7 +1670,7 @@
     let html = '<div class="section-titre"><h2>Duels</h2></div>';
     // L'explication pour lancer un duel n'a de sens que tant que le pari est ouvert (ou bientôt ouvert).
     if (p.etat === "ouvert" || p.etat === "a_venir") {
-      html += '<p class="discret petit">Tu peux lancer un seul duel par pari : choisis bien ton adversaire. Celui de vous deux qui marque le plus de points sur ce pari ' + texteReglesDuel() + '. Si l’un de vous deux n’a pas parié, le duel est annulé.</p>';
+      html += '<p class="discret petit">Tu peux lancer un seul duel par pari, contre un joueur qui a déjà parié : choisis bien ton adversaire. Celui de vous deux qui marque le plus de points sur ce pari ' + texteReglesDuel() + '. Si l’un de vous deux n’a pas parié, le duel est annulé.</p>';
     }
     if (mes.length) {
       html += '<ul class="barres" style="margin-bottom:1rem">' + mes.map((d) => {
@@ -1695,15 +1695,20 @@
       const exclus = {};
       exclus[e.moi.id] = true;
       mes.forEach((d) => { exclus[d.lanceur] = true; exclus[d.adversaire] = true; });
-      const dispo = e.joueurs.filter((j) => !exclus[j.id]);
+      const parieurs = {};
+      (p.parieurs || []).forEach((id) => { parieurs[id] = true; });
+      const dispo = e.joueurs.filter((j) => !exclus[j.id] && parieurs[j.id]);
       if (dispo.length) {
         html += '<div class="ligne"><select id="duel-adversaire" style="flex:1 1 12rem;width:auto" aria-label="Joueur à défier">' +
           dispo.map((j) => '<option value="' + esc(j.id) + '">' + esc(j.pseudo) + "</option>").join("") + "</select>" +
-          '<button type="button" class="bouton bouton-clair" data-action="duel" data-pari="' + esc(p.id) + '">Lancer le duel</button></div>';
+          '<button type="button" class="bouton bouton-clair" data-action="duel" data-pari="' + esc(p.id) + '">Lancer le duel</button></div>' +
+          '<p class="discret petit" style="margin-top:.375rem">Seuls les joueurs qui ont déjà parié sur ce pari peuvent être défiés.</p>';
       } else {
         html += '<p class="discret">' + (e.joueurs.length <= 1
           ? "Personne à défier pour l’instant : tu es le seul joueur inscrit."
-          : "Personne d’autre à défier sur ce pari : tu as déjà un duel en cours avec chacun des autres joueurs.") + "</p>";
+          : e.joueurs.some((j) => !exclus[j.id])
+            ? "Personne à défier pour l’instant : seuls les joueurs qui ont déjà parié sur ce pari peuvent être défiés. Reviens plus tard."
+            : "Personne d’autre à défier sur ce pari : tu as déjà un duel en cours avec chacun des autres joueurs.") + "</p>";
       }
     } else if (p.etat === "a_venir") {
       html += '<p class="discret">Les duels se lancent une fois le pari ouvert.</p>';
@@ -2013,7 +2018,7 @@
       "<p>Les points sont calculés quand l’admin saisit le résultat officiel. Si un résultat est corrigé, les points de tout le monde sont recalculés automatiquement.</p></section>" +
 
       '<section id="r-duels"><h2>Les duels</h2>' +
-      "<p>Sur un pari ouvert, tu peux défier un autre joueur. Tu ne lances qu’un seul duel par pari, mais les autres peuvent te défier autant qu’ils veulent. Une fois le résultat connu, celui de vous deux qui a marqué le plus de points sur ce pari gagne le duel et " + gainDuel() + " points de bonus. " + (perteDuel() ? "Le perdant perd " + perteDuel() + " points." : "Le perdant ne perd rien.") + " À points égaux, c’est un match nul, sans bonus ni perte. Si l’un de vous deux n’a pas parié, le duel est annulé et ne compte pour personne. Les duels gagnés comptent aussi pour le trophée du Duelliste.</p></section>" +
+      "<p>Sur un pari ouvert, tu peux défier un autre joueur. Tu ne lances qu’un seul duel par pari, et seulement contre un joueur qui a déjà parié dessus ; les autres peuvent te défier autant qu’ils veulent, une fois que tu as parié. Une fois le résultat connu, celui de vous deux qui a marqué le plus de points sur ce pari gagne le duel et " + gainDuel() + " points de bonus. " + (perteDuel() ? "Le perdant perd " + perteDuel() + " points." : "Le perdant ne perd rien.") + " À points égaux, c’est un match nul, sans bonus ni perte. Si l’un de vous deux n’a pas parié, le duel est annulé et ne compte pour personne. Les duels gagnés comptent aussi pour le trophée du Duelliste.</p></section>" +
 
       '<section id="r-guildes"><h2>Les guildes</h2>' +
       "<p>À l’inscription, chaque joueur choisit sa guilde. Ensuite, seul l’admin du jeu peut la changer. Le classement des guildes se fait sur la moyenne des points de leurs membres : une petite guilde a autant de chances qu’une grande. L’admin peut mettre hors calcul un joueur inactif : ses points ne comptent plus dans la moyenne de sa guilde. Le classement général reste individuel.</p></section>" +

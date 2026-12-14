@@ -122,6 +122,8 @@ routerAdd("GET", "/api/jeu/etat", (e) => {
       etat: etat,
       devoile: devoile,
       nbParieurs: pronosPari.length,
+      // Qui a parié (pas ce qu'il a parié) : seuls ces joueurs peuvent être défiés en duel.
+      parieurs: pronosPari.map((pr) => pr.joueur),
       monProno: mien ? { reponse: mien.reponse, points: mien.points, modifs: mien.modifs, maj: mien.maj } : null,
       monHistorique: monHisto[p.id] ? lib.journalReponses(monHisto[p.id], p.cloture) : [],
       duels: duels
@@ -265,6 +267,8 @@ routerAdd("POST", "/api/jeu/duel", (e) => {
   const adversaire = String(b.adversaire || "");
   if (adversaire === e.auth.id) throw new BadRequestError("Tu ne peux pas te défier toi-même.");
   if (!lib.trouver("users", "id = {:id}", { id: adversaire })) throw new BadRequestError("Ce joueur n’existe pas.");
+  // On ne défie qu'un joueur qui a déjà parié sur ce pari.
+  if (!lib.trouver("pronos", "pari = {:p} && joueur = {:j}", { p: p.id, j: adversaire })) throw new BadRequestError("Ce joueur n’a pas encore parié sur ce pari : tu ne peux défier que quelqu’un qui a déjà parié.");
   const existe = lib.trouver("duels", "pari = {:p} && ((lanceur = {:a} && adversaire = {:b}) || (lanceur = {:b} && adversaire = {:a}))",
     { p: p.id, a: e.auth.id, b: adversaire });
   if (existe) throw new BadRequestError("Un duel existe déjà entre vous deux sur ce pari.");
