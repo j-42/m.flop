@@ -662,6 +662,8 @@
     if (hash !== S.derniereRoute) window.scrollTo(0, 0);
     // Les onglets de l'administration en pleine largeur ; l'éditeur de pari et la page Résultat restent étroits.
     app.classList.toggle("large", /^#\/admin(\/[a-z]+)?$/.test(hash));
+    // L'accueil s'élargit sur grand écran pour sa colonne de côté.
+    app.classList.toggle("accueil", hash === "#/" || hash === "#/paris" || hash === "#" || hash === "");
     S.derniereRoute = hash;
     S.jetonRoute++;
     let m;
@@ -780,37 +782,35 @@
     groupes.a_venir.sort((a, b) => dms(a.ouverture) - dms(b.ouverture));
     groupes.clos.sort((a, b) => dms(b.cloture) - dms(a.cloture));
     groupes.resolu.sort((a, b) => dms(b.resolu_le) - dms(a.resolu_le));
-    const aFaire = groupes.ouvert.filter((p) => !p.monProno && p.type !== "vote");
     const nbPronos = e.paris.filter((p) => p.monProno).length;
 
-    let html = enteteAccueil() + carteJoueur(e, cl, moiCl) + bandeauDefis(e) + blocProchain(groupes.ouvert) + blocAJour(groupes.ouvert) + blocDuels(e, cl);
-
-    if (!nbPronos) {
-      html += '<div class="message message-info">Première visite ? <a href="#/regles">Les règles</a> expliquent comment les points sont calculés, et <a href="#/calendrier">le calendrier</a> montre quand chaque pari ouvre.</div>';
-    }
-
-    // La pub de la page se place dans la liste : après le 3e pari, ou après le dernier s'il y en a moins.
-    const pub = pubDeLaPage();
-    const totalParis = groupes.ouvert.length + groupes.a_venir.length + groupes.clos.length + groupes.resolu.length + groupes.brouillon.length;
-    const placePub = Math.min(3, totalParis);
-    let vus = 0;
-    const avecPubs = (items) => items.map((x) => { vus++; return x + (pub && vus === placePub ? cartePub(pub) : ""); }).join("");
+    // Mise en page : le fil (les paris, puis la carrière et les trophées) et une colonne de côté sur grand écran.
+    // Sur téléphone : progression et défis au-dessus des paris ; « à jour », duels et pub entre les paris et la carrière.
     const section = (titre, liste, sousTitre) => {
       if (!liste.length) return "";
       return '<div class="section-titre"><h2>' + titre + "</h2>" + (sousTitre ? "<span>" + sousTitre + "</span>" : "") + "</div>" +
-        '<ul class="liste-paris">' + avecPubs(liste.map(itemPari)) + "</ul>";
+        '<ul class="liste-paris">' + liste.map(itemPari).join("") + "</ul>";
     };
-
-    if (!groupes.ouvert.length && !groupes.a_venir.length && !groupes.clos.length && !groupes.resolu.length) {
-      html += '<div class="vide"><p>Aucun pari n’est encore publié.</p><p><a href="#/calendrier">Voir le calendrier</a></p></div>';
+    let fil = "";
+    if (!nbPronos) {
+      fil += '<div class="message message-info">Première visite ? <a href="#/regles">Les règles</a> expliquent comment les points sont calculés, et <a href="#/calendrier">le calendrier</a> montre quand chaque pari ouvre.</div>';
     }
-    html += section("Ouverts", groupes.ouvert, "Tu peux parier ou changer d’avis jusqu’à la clôture");
-    html += section("Bientôt", groupes.a_venir);
-    html += section("En attente du résultat", groupes.clos, "Les paris de tout le monde sont visibles");
-    html += section("Terminés", groupes.resolu);
-    if (groupes.brouillon.length) html += section("Brouillons", groupes.brouillon, "Visibles par l’admin seulement");
-    html += '<div class="section-titre"><h2>Ta carrière politique</h2></div>' + echelleCarriere(moiCl ? moiCl.points : 0);
-    if (cl) html += '<div class="section-titre"><h2>Tes trophées</h2><span>Provisoires jusqu’au second tour</span></div>' + grilleBadges(cl, e.moi.id);
+    if (!groupes.ouvert.length && !groupes.a_venir.length && !groupes.clos.length && !groupes.resolu.length) {
+      fil += '<div class="vide"><p>Aucun pari n’est encore publié.</p><p><a href="#/calendrier">Voir le calendrier</a></p></div>';
+    }
+    fil += section("Ouverts", groupes.ouvert, "Tu peux parier ou changer d’avis jusqu’à la clôture");
+    fil += section("Bientôt", groupes.a_venir);
+    fil += section("En attente du résultat", groupes.clos, "Les paris de tout le monde sont visibles");
+    fil += section("Terminés", groupes.resolu);
+    if (groupes.brouillon.length) fil += section("Brouillons", groupes.brouillon, "Visibles par l’admin seulement");
+    let carriere = '<div class="section-titre"><h2>Ta carrière politique</h2></div>' + echelleCarriere(moiCl ? moiCl.points : 0);
+    if (cl) carriere += '<div class="section-titre"><h2>Tes trophées</h2><span>Provisoires jusqu’au second tour</span></div>' + grilleBadges(cl, e.moi.id);
+    const pub = pubDeLaPage();
+    const html = enteteAccueil() + '<div class="accueil-grille">' +
+      '<div class="accueil-cote-haut">' + carteJoueur(e, cl, moiCl) + bandeauDefis(e) + "</div>" +
+      '<div class="accueil-fil"><div class="accueil-paris">' + fil + '</div><div class="accueil-carriere">' + carriere + "</div></div>" +
+      '<aside class="accueil-cote-bas" aria-label="En bref">' + blocAJour(groupes.ouvert) + blocDuels(e, cl) + (pub ? cartePub(pub, true) : "") + "</aside>" +
+      "</div>";
     rendre(html);
     if (moiCl) celebrerProgression(moiCl.points);
   }
@@ -1055,22 +1055,16 @@
   // « Tu es à jour » : tous les paris ouverts ont une réponse. « Mon vote » (facultatif) et les paris à venir ne comptent pas.
   function blocAJour(ouverts) {
     const aJouer = ouverts.filter((p) => p.type !== "vote");
-    if (!aJouer.length || aJouer.some((p) => !p.monProno)) return "";
+    if (!aJouer.length) return "";
+    const aFaire = aJouer.filter((p) => !p.monProno);
+    if (aFaire.length) {
+      return '<div class="a-faire-bloc" role="status"><b>' + (aFaire.length > 1 ? aFaire.length + " paris t’attendent" : "Un pari t’attend") + "</b><ul>" +
+        aFaire.slice(0, 3).map((p) => '<li><a href="#/pari/' + esc(p.id) + '">' + esc(p.titre) + "</a> <span class=\"discret\">· " + (aLEvenement(p) ? "à l’événement" : "ferme " + dans(p.cloture)) + "</span></li>").join("") + "</ul>" +
+        (aFaire.length > 3 ? '<p class="petit">Et ' + pluriel(aFaire.length - 3, "autre") + " dans la liste.</p>" : "") + "</div>";
+    }
     return '<p class="a-jour" role="status">✓ Tu es à jour : ' + (aJouer.length > 1
       ? "tu as répondu aux " + aJouer.length + " paris ouverts. Tu peux modifier tes réponses jusqu’à leur clôture."
       : "tu as répondu au pari ouvert. Tu peux modifier ta réponse jusqu’à sa clôture.") + "</p>";
-  }
-
-  function blocProchain(ouverts) {
-    const aFaire = ouverts.filter((p) => !p.monProno && p.type !== "vote");
-    const p = aFaire[0] || ouverts[0];
-    if (!p) return "";
-    const attente = aFaire.length > 1 ? aFaire.length + " paris t’attendent. " : "";
-    const evt = aLEvenement(p);
-    return '<section class="prochain" aria-label="Prochaine échéance"><div><b>' + esc(p.titre) + '</b><span class="detail">' + attente +
-      (p.monProno ? "Tu as parié. " : "") + (evt ? "Clôture " + esc(clotureEvenement(p)) : "Clôture le " + esc(heure(dms(p.cloture)))) + ".</span></div>" +
-      (evt ? "" : '<div class="decompte" data-cible="' + esc(p.cloture) + '" aria-label="Temps restant">' + texteDecompte(p.cloture) + "</div>") +
-      '<a class="bouton bouton-jaune" href="#/pari/' + esc(p.id) + '">' + (p.monProno ? "Voir mon pari" : "Je parie") + "</a></section>";
   }
 
   function texteDecompte(iso) {

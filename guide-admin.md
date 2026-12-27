@@ -424,11 +424,17 @@ Saisis le résultat du 2nd tour des deux finalistes (total 100 %), le vote blanc
 | Top | Par nom : bonne place 30, mal placé 10, plus pour un score donné 20 moins 10 par point d'écart. Valeurs réglables dans le pari |
 | Mon vote | Sans points |
 
-Le coefficient du pari multiplie le total. Duels : on ne défie qu'un joueur qui a déjà parié sur ce pari. Côté joueurs, l'accueil montre un bandeau « On t'a défié en duel » tant que le défi n'a pas été vu (il disparaît à l'ouverture du pari ou avec « C'est noté », mémorisé dans le navigateur), et un bloc « Tes duels » (en cours, trois derniers résultats, bilan) ; la liste des paris indique « ⚔️ N duels » ou « duel possible » ; le classement a un onglet **Duels** (gagnés, perdus, nuls, en cours, rivalité principale sur les duels terminés). Le vainqueur gagne des points de bonus et le perdant peut en perdre, selon la carte **Duels** de l'onglet **Paris** (20 et 0 par défaut). Ce réglage s'applique à tous les duels, y compris ceux déjà joués : le classement change tout de suite. Un duel à égalité ne rapporte rien ; un duel où l'un des deux n'a pas parié est annulé.
+Le coefficient du pari multiplie le total. Duels : on ne défie qu'un joueur qui a déjà parié sur ce pari. Côté joueurs, l'accueil (voir [L'accueil des joueurs](#laccueil-des-joueurs)) montre un bandeau « On t'a défié en duel » tant que le défi n'a pas été vu (il disparaît à l'ouverture du pari ou avec « C'est noté », mémorisé dans le navigateur), et un bloc « Tes duels » (en cours, trois derniers résultats, bilan) ; la liste des paris indique « ⚔️ N duels » ou « duel possible » ; le classement a un onglet **Duels** (gagnés, perdus, nuls, en cours, rivalité principale sur les duels terminés). Le vainqueur gagne des points de bonus et le perdant peut en perdre, selon la carte **Duels** de l'onglet **Paris** (20 et 0 par défaut). Ce réglage s'applique à tous les duels, y compris ceux déjà joués : le classement change tout de suite. Un duel à égalité ne rapporte rien ; un duel où l'un des deux n'a pas parié est annulé.
 
 ### Les grades de la carrière
 
 Les points totaux font monter chaque joueur en grade : Militant de base (0), Colleur d'affiches (150), Conseiller municipal (400), Maire (800), Député (1 400), Ministre (2 200), Président (3 200). Ces seuils sont réglés pour le catalogue de départ et un pari ponctuel toutes les deux semaines : un joueur moyen finit vers 2 000 à 2 500 points, un très bon joueur vers 3 500. Ils se changent dans `pb_public/config.js` (reconstruction de l'image) ; la page Règles et l'échelle de carrière suivent.
+
+## L'accueil des joueurs
+
+Sur ordinateur, l'accueil a deux colonnes. Au centre, la liste des paris : Ouverts (le plus proche de la clôture en premier), Bientôt, En attente du résultat, Terminés, puis la carrière politique et les trophées. Sur le côté : « Ta progression » (grade, points, rang), le bandeau des défis reçus, « Tu es à jour » ou la liste des paris qui attendent une réponse, « Tes duels » et la pub.
+
+Sur téléphone, tout est sur une colonne : progression et défis reçus, puis la liste des paris, puis « à jour », duels et pub, puis la carrière et les trophées.
 
 ## Guildes et fausses pubs
 
@@ -455,7 +461,7 @@ Une pub s'affiche comme celle d'une régie publicitaire : mention « Sponsorisé
 
 Le bouton **i** ouvre « Pourquoi je vois cette pub ? » : une fausse raison, tirée au hasard dans les vraies données du joueur (un candidat sur lequel il a parié, son nombre de pronostics, ses changements d'avis, son rang, le jour de sa connexion), plus une raison absurde. Il n'apparaît qu'à partir de 3 pronostics. La bulle s'ouvre parfois d'elle-même, au plus une page sur trois et une fois tous les trois jours et demi, soit une à deux fois par semaine au maximum.
 
-Une seule pub s'affiche par page, sur toutes les pages des joueurs : accueil, page d'un pari, classement, calendrier, règles, profil. Pas sur l'administration. Sur l'accueil, elle se place dans la liste des paris, après le 3e ; ailleurs, avant le premier intertitre, ou en bas de la page. Elle reste la même tant que le joueur ne change pas de page, et change à chaque nouvelle page quand il y en a plusieurs.
+Une seule pub s'affiche par page, sur toutes les pages des joueurs : accueil, page d'un pari, classement, calendrier, règles, profil. Pas sur l'administration. Sur l'accueil, elle se place dans la colonne de côté, sous les duels (sur téléphone, après la liste des paris) ; ailleurs, avant le premier intertitre, ou en bas de la page. Elle reste la même tant que le joueur ne change pas de page, et change à chaque nouvelle page quand il y en a plusieurs.
 
 ### Préférences publicitaires des joueurs
 

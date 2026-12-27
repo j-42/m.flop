@@ -1566,3 +1566,34 @@ details.bloc-historique:not(.carte) { padding: .5rem 0; border-bottom: 1px solid
 .etiquette-duel { font-weight: 700; }
 .etiquette-duel.possible { font-weight: 400; }
 .classement-duels tr.moi td { background: var(--vert-fond); }
+
+/* Accueil : le fil des paris et une colonne de côté sur grand écran.
+   Téléphone : progression et défis au-dessus des paris ; « à jour », duels et pub entre les paris et la carrière. */
+.accueil-grille { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "haut" "paris" "bas" "carriere"; column-gap: 2rem; }
+.accueil-cote-haut { grid-area: haut; }
+.accueil-fil { display: contents; }
+.accueil-paris { grid-area: paris; min-width: 0; }
+.accueil-carriere { grid-area: carriere; min-width: 0; }
+.accueil-cote-bas { grid-area: bas; }
+.accueil-paris > .section-titre:first-child, .accueil-paris > .message:first-child { margin-top: 1.5rem; }
+.a-faire-bloc { margin: 1.5rem 0; padding: .75rem 1rem; border: 2px solid var(--tampon); border-radius: var(--rayon); background: var(--carte); }
+.a-faire-bloc b { color: var(--tampon); }
+.a-faire-bloc ul { margin: .25rem 0 0; padding-left: 1.1rem; }
+.a-faire-bloc li { margin: .15rem 0; }
+.accueil-cote-bas .a-jour { margin: 1.5rem 0 1rem; }
+@media (min-width: 1000px) {
+  main.accueil { max-width: 76rem; }
+  .accueil-grille { grid-template-columns: minmax(0, 1fr) 21rem; grid-template-rows: auto 1fr; grid-template-areas: "fil haut" "fil bas"; align-items: start; }
+  .accueil-fil { display: block; grid-area: fil; min-width: 0; }
+  .accueil-cote-haut > :first-child { margin-top: 1.5rem; }
+  .accueil-cote-haut .joueur-flop { grid-template-columns: auto 1fr; }
+  .accueil-cote-haut .points-flop { grid-column: 1 / -1; text-align: left; }
+  .accueil-cote-haut .defis { margin: 1rem 0 0; }
+
+  .accueil-cote-bas .a-faire-bloc, .accueil-cote-bas .bloc-duels { margin: 1rem 0; }
+  .accueil-cote-bas .pub-page { margin-top: 1rem; }
+}
+@media (min-width: 1000px) {
+  .accueil-cote-haut .defis { flex-wrap: wrap; }
+  .accueil-cote-haut .defis .bouton-lien { flex-basis: 100%; text-align: right; }
+}
