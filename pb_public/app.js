@@ -783,7 +783,7 @@
     const aFaire = groupes.ouvert.filter((p) => !p.monProno && p.type !== "vote");
     const nbPronos = e.paris.filter((p) => p.monProno).length;
 
-    let html = enteteAccueil() + carteJoueur(e, cl, moiCl) + blocProchain(groupes.ouvert) + blocAJour(groupes.ouvert);
+    let html = enteteAccueil() + carteJoueur(e, cl, moiCl) + bandeauDefis(e) + blocProchain(groupes.ouvert) + blocAJour(groupes.ouvert) + blocDuels(e, cl);
 
     if (!nbPronos) {
       html += '<div class="message message-info">Première visite ? <a href="#/regles">Les règles</a> expliquent comment les points sont calculés, et <a href="#/calendrier">le calendrier</a> montre quand chaque pari ouvre.</div>';
@@ -982,6 +982,76 @@
       "</section>";
   }
 
+  // ---------- Duels sur l'accueil ----------
+  // Mes duels, tous paris confondus : [{ d, p }].
+  function mesDuels(e) {
+    const l = [];
+    e.paris.forEach((p) => (p.duels || []).forEach((d) => l.push({ d: d, p: p })));
+    return l;
+  }
+  // Défis reçus déjà vus : mémorisés dans le navigateur, par joueur.
+  function duelsVus() { const v = memoire("duels-vus"); return Array.isArray(v) ? v : []; }
+  function marquerDuelsVus(ids) {
+    if (!ids.length) return;
+    const v = duelsVus();
+    ids.forEach((id) => { if (v.indexOf(id) < 0) v.push(id); });
+    memoire("duels-vus", v.slice(-300));
+  }
+  // Joueurs que je peux encore défier sur un pari ouvert : ceux qui ont parié, hors moi et ceux avec qui j'ai déjà un duel.
+  function defiables(p, e) {
+    if (p.etat !== "ouvert" || p.type === "vote") return [];
+    const mes = p.duels || [];
+    if (mes.some((d) => d.lanceur === e.moi.id)) return [];
+    const exclus = {};
+    exclus[e.moi.id] = true;
+    mes.forEach((d) => { exclus[d.lanceur] = true; exclus[d.adversaire] = true; });
+    return (p.parieurs || []).filter((id) => !exclus[id]);
+  }
+  // Défis reçus pas encore vus, sur un pari sans résultat.
+  function bandeauDefis(e) {
+    const vus = duelsVus();
+    const joueurs = parId(e.joueurs);
+    const recus = mesDuels(e).filter((x) => x.d.adversaire === e.moi.id && x.p.etat !== "resolu" && vus.indexOf(x.d.id) < 0);
+    if (!recus.length) return "";
+    const lignes = recus.slice(0, 3).map((x) => '<li><a href="#/pari/' + esc(x.p.id) + '"><b>' + esc((joueurs[x.d.lanceur] || {}).pseudo || "Un joueur") + "</b> t’a défié sur « " + esc(x.p.titre) + " »</a></li>").join("");
+    return '<section class="defis" role="status" aria-label="Défis reçus"><span class="defis-icone" aria-hidden="true">⚔️</span><div><b>' +
+      (recus.length > 1 ? recus.length + " joueurs t’ont défié" : "On t’a défié en duel") + "</b><ul>" + lignes + "</ul>" +
+      (recus.length > 3 ? '<p class="petit">Et ' + pluriel(recus.length - 3, "autre défi", "autres défis") + ".</p>" : "") + "</div>" +
+      '<button type="button" class="bouton-lien" data-action="defis-vus" data-ids="' + esc(recus.map((x) => x.d.id).join(",")) + '">C’est noté</button></section>';
+  }
+  // « Tes duels » : en cours, derniers résultats, bilan ; sinon une invitation à lancer le premier.
+  function blocDuels(e, cl) {
+    const joueurs = parId(e.joueurs);
+    const nom = (id) => esc((joueurs[id] || {}).pseudo || "?");
+    const tous = mesDuels(e);
+    const enCours = tous.filter((x) => x.p.etat !== "resolu");
+    const resultats = tous.filter((x) => x.p.etat === "resolu" && x.d.statut !== "annule")
+      .sort((a, b) => dms(b.p.resolu_le || b.p.cloture) - dms(a.p.resolu_le || a.p.cloture)).slice(0, 3);
+    const lien = '<a href="#/classement/duels">Classement des duels</a>';
+    if (!enCours.length && !resultats.length) {
+      const p = e.paris.filter((x) => defiables(x, e).length).sort((a, b) => dms(a.cloture) - dms(b.cloture))[0];
+      if (!p) return "";
+      return '<section class="bloc-duels carte"><h2>⚔️ Tes duels</h2><p>Défie un joueur qui a parié sur « <a href="#/pari/' + esc(p.id) + '">' + esc(p.titre) + "</a> » : celui de vous deux qui marque le plus " + texteReglesDuel() + ".</p></section>";
+    }
+    const ligneEnCours = (x) => {
+      const autre = x.d.lanceur === e.moi.id ? x.d.adversaire : x.d.lanceur;
+      return '<li><a href="#/pari/' + esc(x.p.id) + '">Toi contre <b>' + nom(autre) + "</b></a> <span class=\"discret\">· " + esc(x.p.titre) + (x.d.lanceur === e.moi.id ? "" : " · il t’a défié") + "</span></li>";
+    };
+    const ligneResultat = (x) => {
+      const autre = x.d.lanceur === e.moi.id ? x.d.adversaire : x.d.lanceur;
+      const mesPts = x.d.lanceur === e.moi.id ? x.d.pointsLanceur : x.d.pointsAdversaire;
+      const sesPts = x.d.lanceur === e.moi.id ? x.d.pointsAdversaire : x.d.pointsLanceur;
+      const issue = x.d.statut === "nul" ? "Égalité avec" : x.d.gagnant === e.moi.id ? "Gagné contre" : "Perdu contre";
+      const bonus = x.d.statut === "termine" ? (x.d.gagnant === e.moi.id ? ", +" + gainDuel() : perteDuel() ? ", −" + perteDuel() : "") : "";
+      return '<li class="' + (x.d.statut === "nul" ? "" : x.d.gagnant === e.moi.id ? "duel-gagne" : "duel-perdu") + '"><a href="#/pari/' + esc(x.p.id) + '">' + issue + " <b>" + nom(autre) + "</b></a> <span class=\"discret\">· " + esc(x.p.titre) + " · " + nb(mesPts) + " à " + nb(sesPts) + bonus + "</span></li>";
+    };
+    const b = cl && cl.duels ? cl.duels[e.moi.id] : null;
+    return '<section class="bloc-duels carte"><h2>⚔️ Tes duels</h2>' +
+      (enCours.length ? '<h3>En cours</h3><ul>' + enCours.map(ligneEnCours).join("") + "</ul>" : "") +
+      (resultats.length ? "<h3>Derniers résultats</h3><ul>" + resultats.map(ligneResultat).join("") + "</ul>" : "") +
+      '<p class="petit discret">' + (b ? "Ton bilan : " + pluriel(b.gagnes, "gagné", "gagnés") + ", " + pluriel(b.perdus, "perdu", "perdus") + ", " + pluriel(b.nuls, "nul", "nuls") + ". " : "") + lien + "</p></section>";
+  }
+
   // « Tu es à jour » : tous les paris ouverts ont une réponse. « Mon vote » (facultatif) et les paris à venir ne comptent pas.
   function blocAJour(ouverts) {
     const aJouer = ouverts.filter((p) => p.type !== "vote");
@@ -1067,6 +1137,15 @@
   }
   function clotureEvenement(p) { return "à l’événement, au plus tard le " + heure(dms(p.cloture)); }
 
+  // Sur la liste des paris : mes duels sur ce pari, ou « duel possible » s'il reste quelqu'un à défier.
+  function etiquetteDuel(p) {
+    const e = S.etat;
+    if (!e || !e.moi) return "";
+    const n = (p.duels || []).length;
+    if (n) return '<span class="etiquette-duel">⚔️ ' + pluriel(n, "duel") + "</span>";
+    return defiables(p, e).length ? '<span class="etiquette-duel possible">⚔️ duel possible</span>' : "";
+  }
+
   function itemPari(p) {
     const aFaire = p.etat === "ouvert" && !p.monProno && p.type !== "vote";
     let quand = "";
@@ -1088,7 +1167,7 @@
       "<h3>" + esc(p.titre) + "</h3>" +
       '<div class="statut-perso">' + perso + "</div>" +
       '<div class="meta"><span>' + esc(PHASES[p.phase]) + "</span><span>" + esc(TYPES[p.type]) + "</span>" +
-      (Number(p.coef) !== 1 ? "<span>" + coefTxt(p.coef) + "</span>" : "") + "<span>" + esc(quand) + "</span></div>" +
+      (Number(p.coef) !== 1 ? "<span>" + coefTxt(p.coef) + "</span>" : "") + "<span>" + esc(quand) + "</span>" + etiquetteDuel(p) + "</div>" +
       "</a></li>";
   }
 
@@ -1136,6 +1215,8 @@
       rendre('<a class="retour" href="#/paris">' + ICONES.retour + 'Tous les paris</a><div class="vide"><p>Ce pari n’existe pas ou n’est pas encore publié.</p></div>');
       return;
     }
+    // Les défis reçus sur ce pari sont vus : ils quittent le bandeau de l'accueil.
+    marquerDuelsVus((p.duels || []).filter((d) => d.adversaire === e.moi.id).map((d) => d.id));
     let html = '<a class="retour" href="#/paris">' + ICONES.retour + "Tous les paris</a>";
     html += '<div class="entete-pari"><h1>' + esc(p.titre) + "</h1>" +
       '<div class="ligne">' + puceEtat(p) + '<span class="puce">' + esc(PHASES[p.phase]) + '</span><span class="puce">' + esc(TYPES[p.type]) + "</span>" + puceCoef(p) + "</div>" +
@@ -1726,12 +1807,13 @@
     const res = await Promise.all([chargerEtat(), chargerClassement(true)]);
     const e = res[0];
     const cl = res[1];
-    const onglets = [["joueurs", "Joueurs"], ["guildes", "Guildes"], ["evolution", "Évolution"], ["trophees", "Trophées"]];
+    const onglets = [["joueurs", "Joueurs"], ["guildes", "Guildes"], ["duels", "Duels"], ["evolution", "Évolution"], ["trophees", "Trophées"]];
     let html = "<h1>Classement</h1>" +
       '<nav class="onglets" aria-label="Vues du classement">' + onglets.map((o) => '<a href="#/classement/' + o[0] + '"' + (o[0] === onglet ? ' aria-current="page"' : "") + ">" + o[1] + "</a>").join("") + "</nav>";
     if (onglet === "guildes") html += vueGuildes(cl);
     else if (onglet === "evolution") html += vueEvolution(cl, e);
     else if (onglet === "trophees") html += vueTrophees(cl);
+    else if (onglet === "duels") html += vueDuelsClassement(cl, e);
     else html += vueJoueurs(cl, e);
     rendre(html);
   }
@@ -1747,6 +1829,21 @@
           '<span class="rang-piste" style="--c:' + esc(g.couleur || "") + '"><span style="width:' + Math.round((j.points / max) * 100) + '%"></span></span></span>' +
           '<span class="rang-points"><b>' + nb(j.points) + "</b><small>" + pluriel(j.nbParis, "pari") + "</small></span></li>";
       }).join("") + "</ol>";
+  }
+
+  // Classement des duels : bilan de chacun (duels terminés), et sa rivalité principale.
+  function vueDuelsClassement(cl, e) {
+    const joueurs = parId(e.joueurs);
+    const lignes = Object.keys(cl.duels || {}).map((id) => Object.assign({ id: id, pseudo: (joueurs[id] || {}).pseudo || "?" }, cl.duels[id]))
+      .filter((b) => b.gagnes + b.perdus + b.nuls + b.enCours > 0)
+      .sort((a, b) => b.gagnes - a.gagnes || a.perdus - b.perdus || b.nuls - a.nuls || a.pseudo.localeCompare(b.pseudo));
+    if (!lignes.length) return '<div class="vide"><p>Aucun duel pour l’instant. Sur un pari ouvert, défie un joueur qui a déjà parié : celui de vous deux qui marque le plus ' + texteReglesDuel() + ".</p></div>";
+    return '<p class="discret petit">Bilan des duels terminés. Celui de vous deux qui marque le plus sur le pari ' + texteReglesDuel() + ". La rivalité est l’adversaire le plus affronté.</p>" +
+      '<div class="defile"><table class="admin-table classement-duels"><thead><tr><th>Joueur</th><th class="num">Gagnés</th><th class="num">Perdus</th><th class="num">Nuls</th><th class="num">En cours</th><th>Rivalité</th></tr></thead><tbody>' +
+      lignes.map((b) => '<tr class="' + (b.id === e.moi.id ? "moi" : "") + '"><td><strong>' + esc(b.pseudo) + "</strong></td>" +
+        '<td class="num">' + nb(b.gagnes) + '</td><td class="num">' + nb(b.perdus) + '</td><td class="num">' + nb(b.nuls) + '</td><td class="num">' + nb(b.enCours) + "</td>" +
+        "<td>" + (b.rival ? esc((joueurs[b.rival.id] || {}).pseudo || "?") + ' <span class="discret">· ' + pluriel(b.rival.duels, "duel") + ", " + nb(b.rival.gagnes) + "–" + nb(b.rival.perdus) + (b.rival.nuls ? "–" + nb(b.rival.nuls) : "") + "</span>" : '<span class="discret">—</span>') + "</td></tr>").join("") +
+      "</tbody></table></div>";
   }
 
   function vueGuildes(cl) {
@@ -2018,7 +2115,7 @@
       "<p>Les points sont calculés quand l’admin saisit le résultat officiel. Si un résultat est corrigé, les points de tout le monde sont recalculés automatiquement.</p></section>" +
 
       '<section id="r-duels"><h2>Les duels</h2>' +
-      "<p>Sur un pari ouvert, tu peux défier un autre joueur. Tu ne lances qu’un seul duel par pari, et seulement contre un joueur qui a déjà parié dessus ; les autres peuvent te défier autant qu’ils veulent, une fois que tu as parié. Une fois le résultat connu, celui de vous deux qui a marqué le plus de points sur ce pari gagne le duel et " + gainDuel() + " points de bonus. " + (perteDuel() ? "Le perdant perd " + perteDuel() + " points." : "Le perdant ne perd rien.") + " À points égaux, c’est un match nul, sans bonus ni perte. Si l’un de vous deux n’a pas parié, le duel est annulé et ne compte pour personne. Les duels gagnés comptent aussi pour le trophée du Duelliste.</p></section>" +
+      "<p>Sur un pari ouvert, tu peux défier un autre joueur. Tu ne lances qu’un seul duel par pari, et seulement contre un joueur qui a déjà parié dessus ; les autres peuvent te défier autant qu’ils veulent, une fois que tu as parié. Une fois le résultat connu, celui de vous deux qui a marqué le plus de points sur ce pari gagne le duel et " + gainDuel() + " points de bonus. " + (perteDuel() ? "Le perdant perd " + perteDuel() + " points." : "Le perdant ne perd rien.") + " À points égaux, c’est un match nul, sans bonus ni perte. Si l’un de vous deux n’a pas parié, le duel est annulé et ne compte pour personne. Les duels gagnés comptent aussi pour le trophée du Duelliste. Sur l’accueil, le bloc « Tes duels » montre tes duels en cours et tes derniers résultats, et un bandeau te prévient quand on te défie ; le classement a un onglet « Duels », avec le bilan de chacun et sa rivalité principale.</p></section>" +
 
       '<section id="r-guildes"><h2>Les guildes</h2>' +
       "<p>À l’inscription, chaque joueur choisit sa guilde. Ensuite, seul l’admin du jeu peut la changer. Le classement des guildes se fait sur la moyenne des points de leurs membres : une petite guilde a autant de chances qu’une grande. L’admin peut mettre hors calcul un joueur inactif : ses points ne comptent plus dans la moyenne de sa guilde. Le classement général reste individuel.</p></section>" +
@@ -2091,7 +2188,7 @@
           '<button type="button" class="cookies-refus" data-action="pubs-refuser">Continuer sans personnalisation</button>') +
       "</div>";
     html += "<h2>Tes emails</h2>" +
-      '<div class="carte"><label class="case"><input type="checkbox" data-pref-mail="recap"' + (e.moi.mailsRecap !== false ? " checked" : "") + "> Le récapitulatif du dimanche : les paris ouverts où il te manque une réponse</label>" +
+      '<div class="carte"><label class="case"><input type="checkbox" data-pref-mail="recap"' + (e.moi.mailsRecap !== false ? " checked" : "") + "> Le récapitulatif du dimanche : les paris ouverts où il te manque une réponse, et les nouvelles de tes duels</label>" +
       '<label class="case"><input type="checkbox" data-pref-mail="nouveaux"' + (e.moi.mailsNouveaux !== false ? " checked" : "") + "> L’annonce des nouveaux paris, quand l’admin choisit de prévenir les joueurs</label>" +
       '<p class="petit discret" style="margin:.5rem 0 0">Envoyés à ' + esc(e.moi.email) + ". Chaque email contient aussi un lien pour arrêter.</p></div>";
     html += "<h2>Changer de pseudo</h2>" +
@@ -3598,6 +3695,11 @@
   function rafraichirPari(p) { vuePari(p.id); }
 
   const ACTIONS = {
+    "defis-vus": (el) => {
+      marquerDuelsVus(String(el.dataset.ids || "").split(",").filter(Boolean));
+      const s = el.closest(".defis");
+      if (s) s.remove();
+    },
     badge: (el) => {
       if (el.dataset.ok === "true") Son.carillon();
       else Son.refus();

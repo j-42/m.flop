@@ -118,6 +118,41 @@ function parisEnAttente(app, joueurId, maintenant) {
   return liste;
 }
 
+// Les nouvelles des duels d'un joueur sur les 7 derniers jours, pour le récapitulatif : des lignes de texte.
+// Défis reçus sur un pari pas encore résolu, et résultats des duels dont le pari a été résolu.
+const JOURS_DUELS = 7;
+function nouvellesDuels(app, joueurId, maintenant) {
+  const lib = jeu();
+  const depuis = maintenant - JOURS_DUELS * 86400000;
+  const duels = lib.tous("duels", "lanceur = {:j} || adversaire = {:j}", "created", { j: joueurId }).map(lib.duelDepuisRecord);
+  if (!duels.length) return [];
+  const regles = lib.lireReglesDuels(app);
+  const pseudo = (id) => { const u = lib.trouver("users", "id = {:id}", { id: id }); return u ? u.getString("pseudo") : "un joueur"; };
+  const lignes = [];
+  duels.forEach((d) => {
+    const r = lib.trouver("paris", "id = {:id}", { id: d.pari });
+    if (!r) return;
+    const p = lib.pariDepuisRecord(r);
+    const etat = lib.etatPari(p, maintenant);
+    const autre = d.lanceur === joueurId ? d.adversaire : d.lanceur;
+    if (etat !== "resolu") {
+      if (d.adversaire === joueurId && lib.dateMs(d.cree) >= depuis) lignes.push(pseudo(d.lanceur) + " t’a défié sur « " + p.titre + " ».");
+      return;
+    }
+    if (lib.dateMs(p.resolu_le) < depuis) return;
+    const pts = {};
+    lib.tous("pronos", "pari = {:p}", "", { p: p.id }).map(lib.pronoDepuisRecord).forEach((pr) => { pts[pr.joueur] = pr.points; });
+    const issue = lib.issueDuel(d, etat, (id) => pts[id] || 0, (id) => pts[id] !== undefined);
+    if (issue.statut === "annule") return;
+    const mes = d.lanceur === joueurId ? issue.pointsLanceur : issue.pointsAdversaire;
+    const ses = d.lanceur === joueurId ? issue.pointsAdversaire : issue.pointsLanceur;
+    if (issue.statut === "nul") lignes.push("Égalité avec " + pseudo(autre) + " sur « " + p.titre + " », " + mes + " partout.");
+    else if (issue.gagnant === joueurId) lignes.push("Gagné contre " + pseudo(autre) + " sur « " + p.titre + " », " + mes + " à " + ses + " : +" + regles.gain + " points.");
+    else lignes.push("Perdu contre " + pseudo(autre) + " sur « " + p.titre + " », " + mes + " à " + ses + (regles.perte ? " : −" + regles.perte + " points." : "."));
+  });
+  return lignes;
+}
+
 // ---------- File d'attente ----------
 // Annonce d'un pari publié : ajouté à l'email « nouveaux » en attente de chaque joueur abonné, ou nouvel email.
 function annoncerPari(app, pariId) {
@@ -147,13 +182,14 @@ function annoncerPari(app, pariId) {
   return n;
 }
 
-// Récapitulatif : un email pour chaque joueur abonné à qui il manque au moins un pari ouvert.
+// Récapitulatif : un email pour chaque joueur abonné à qui il manque au moins un pari ouvert, ou qui a des
+// nouvelles de ses duels (défis reçus, résultats) depuis 7 jours.
 function preparerRecap(app) {
   const maintenant = Date.now();
   let n = 0;
   joueursAbonnes(app, "recap").forEach((u) => {
     const liste = parisEnAttente(app, u.id, maintenant);
-    if (!liste.length) return;
+    if (!liste.length && !nouvellesDuels(app, u.id, maintenant).length) return;
     let rec = null;
     try {
       rec = app.findFirstRecordByFilter("emails", "joueur = {:j} && type = 'recap' && statut = 'attente'", { j: u.id });
@@ -189,7 +225,7 @@ function gabarit(titre, intro, blocs, piedHtml, piedTexte) {
     blocs.map((b) => '<div style="background:#ffffff;border:2px solid #1f2340;border-radius:12px;padding:14px 16px;margin:0 0 12px">' +
       '<p style="margin:0 0 6px;font-size:16px;font-weight:bold">' + esc(b.titre) + "</p>" +
       b.lignes.map((l) => '<p style="margin:0 0 4px;font-size:14px;line-height:1.45;color:#4a4f6a">' + esc(l) + "</p>").join("") +
-      (b.lien ? '<p style="margin:10px 0 0"><a href="' + esc(b.lien) + '" style="display:inline-block;background:#1f2340;color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:8px 14px;border-radius:999px">Voir le pari</a></p>' : "") +
+      (b.lien ? '<p style="margin:10px 0 0"><a href="' + esc(b.lien) + '" style="display:inline-block;background:#1f2340;color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:8px 14px;border-radius:999px">' + esc(b.bouton || "Voir le pari") + "</a></p>" : "") +
       "</div>").join("") +
     '<p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#6b6f86">' + piedHtml + "</p>" +
     "</div></body></html>";
@@ -229,7 +265,8 @@ function contenu(app, rec, user, maintenant) {
     intro = "Bonjour " + user.getString("pseudo") + ", " + (paris.length === 1 ? "un nouveau pari t’attend." : "de nouveaux paris t’attendent.");
   } else {
     const attente = parisEnAttente(app, user.id, maintenant).filter((x) => ids.indexOf(x.pari.id) >= 0);
-    if (!attente.length) return null;
+    const duels = nouvellesDuels(app, user.id, maintenant);
+    if (!attente.length && !duels.length) return null;
     blocs = attente.map((x) => {
       const lignes = [x.nouveaux.length
         ? "Ajouté depuis ta réponse : " + x.nouveaux.join(", ") + "."
@@ -237,9 +274,16 @@ function contenu(app, rec, user, maintenant) {
       lignes.push(clotureTexte(x.pari));
       return { titre: x.pari.titre, lignes: lignes, lien: lienPari(x.pari.id) };
     });
-    sujet = NOM_JEU + " : " + (attente.length === 1 ? "1 pari t’attend" : attente.length + " paris t’attendent");
-    titre = attente.length === 1 ? "Un pari t’attend" : attente.length + " paris t’attendent";
-    intro = "Bonjour " + user.getString("pseudo") + ", voici les paris ouverts où il te manque une réponse.";
+    if (duels.length) blocs.push({ titre: "Tes duels de la semaine", lignes: duels, lien: site ? site + "/#/paris" : "", bouton: "Voir mes duels" });
+    if (attente.length) {
+      sujet = NOM_JEU + " : " + (attente.length === 1 ? "1 pari t’attend" : attente.length + " paris t’attendent");
+      titre = attente.length === 1 ? "Un pari t’attend" : attente.length + " paris t’attendent";
+      intro = "Bonjour " + user.getString("pseudo") + ", voici les paris ouverts où il te manque une réponse" + (duels.length ? ", et les nouvelles de tes duels." : ".");
+    } else {
+      sujet = NOM_JEU + " : tes duels de la semaine";
+      titre = "Tes duels de la semaine";
+      intro = "Bonjour " + user.getString("pseudo") + ", tu as répondu à tous les paris ouverts. Voici les nouvelles de tes duels.";
+    }
   }
   const jeton = jetonMails(app, user);
   const desabo = site ? site + "/#/desabonnement/" + jeton + "/" + type : "";
@@ -370,5 +414,5 @@ function desabonner(app, jeton, type, abonner) {
 module.exports = {
   NOM_JEU, DELAI_REGROUPEMENT, PAR_MINUTE, RECAP_JOUR, RECAP_HEURE, TYPES_MAILS, CHAMP_DESABO,
   annoncerPari, preparerRecap, parisEnAttente, nomsAjoutesDepuis, tache, envoyer, contenu, etatAdmin, relancerEchecs,
-  desabonner, prochainRecap, quand,
+  desabonner, prochainRecap, quand, nouvellesDuels,
 };

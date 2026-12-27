@@ -400,6 +400,10 @@ def main():
              (pts, somme))
     verifier("bilan des duels d'Alice : 1 gagné, 1 perdu", cl["duels"][ids["Alice"]]["gagnes"] == 1 and cl["duels"][ids["Alice"]]["perdus"] == 1, cl["duels"][ids["Alice"]])
     verifier("trophées calculés", len(cl.get("trophees", [])) > 5, len(cl.get("trophees", [])))
+    riv = cl["duels"][ids["Alice"]].get("rival") or {}
+    verifier("rivalité d'Alice : Bob, 2 duels, 1–1", riv.get("id") == ids["Bob"] and riv.get("duels") == 2 and riv.get("gagnes") == 1 and riv.get("perdus") == 1, riv)
+    code, r = appel("POST", "/api/jeu/admin/mails-recap", {}, ta)
+    verifier("récapitulatif préparé pour les joueurs qui ont des nouvelles de leurs duels", code == 200 and r.get("prepares", 0) >= 2, r.get("prepares"))
 
     # ------------------------------------------------------------------
     etape("8. Corrections de l'admin")

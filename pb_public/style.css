@@ -1548,3 +1548,21 @@ details.bloc-historique:not(.carte) { padding: .5rem 0; border-bottom: 1px solid
 .historique tr.h-apres td { color: var(--tampon); }
 .historique tr.h-remplacee td, .historique tr.h-retire td { color: var(--ardoise); }
 .historique tr.h-compte td:last-child { font-weight: 700; color: var(--vert); }
+
+/* Duels sur l'accueil : défis reçus, bloc « Tes duels », étiquettes de la liste, classement des duels. */
+.defis { display: flex; align-items: flex-start; gap: .75rem; margin: 1.5rem 0 -.5rem; padding: .875rem 1.125rem; border: 3px solid var(--encre); border-radius: var(--rayon); background: var(--carte); box-shadow: var(--ombre); }
+.defis-icone { font-size: 1.6rem; line-height: 1; }
+.defis > div { flex: 1; }
+.defis ul { margin: .25rem 0 0; padding-left: 1.1rem; }
+.defis li { margin: .15rem 0; }
+.bloc-duels { margin: 1.5rem 0; padding: 1rem 1.25rem; }
+.bloc-duels h2 { margin: 0 0 .5rem; font-size: 1.3rem; }
+.bloc-duels h3 { margin: .75rem 0 .25rem; font-size: 1rem; }
+.bloc-duels ul { margin: 0; padding-left: 1.1rem; }
+.bloc-duels li { margin: .2rem 0; }
+.bloc-duels li.duel-gagne a { color: var(--vert); }
+.bloc-duels li.duel-perdu a { color: var(--tampon); }
+.bloc-duels p { margin: .5rem 0 0; }
+.etiquette-duel { font-weight: 700; }
+.etiquette-duel.possible { font-weight: 400; }
+.classement-duels tr.moi td { background: var(--vert-fond); }

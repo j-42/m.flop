@@ -29,7 +29,7 @@ Python 3, bibliothèque standard seulement. Code de sortie 0 si tout passe, 1 si
 
 ## parcours_complet.py
 
-Joue tout le jeu dans le temps, côté joueurs et côté admin, sur une instance vierge : comptes et invitations ; tableau des candidats ; campagne (pari à la main, prochain désistement, prochaine candidature avec nom écrit par le joueur) ; parrainages (liste officielle) ; 1er tour (podium, scores, abstention, « Mon vote ») ; 2nd tour (élu) ; duels et classement ; corrections de l'admin (barème, réouverture) ; pubs, médias et guildes ; remise à zéro. Le temps est simulé par l'ordre des actions : les paris sont ouverts, les joueurs parient, puis l'admin les clôt et saisit les résultats.
+Joue tout le jeu dans le temps, côté joueurs et côté admin, sur une instance vierge : comptes et invitations ; tableau des candidats ; campagne (pari à la main, prochain désistement, prochaine candidature avec nom écrit par le joueur) ; parrainages (liste officielle) ; 1er tour (podium, scores, abstention, « Mon vote ») ; 2nd tour (élu) ; duels, classement et rivalités, récapitulatif avec les duels ; corrections de l'admin (barème, réouverture) ; pubs, médias et guildes ; remise à zéro. Le temps est simulé par l'ordre des actions : les paris sont ouverts, les joueurs parient, puis l'admin les clôt et saisit les résultats.
 
 ```
 FLOP_URL=http://127.0.0.1:8091 python3 tests/parcours_complet.py

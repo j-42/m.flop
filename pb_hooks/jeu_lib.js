@@ -1126,6 +1126,7 @@ function classementComplet(joueurs, guildes, paris, pronos, duels, regles, histo
   // Duels : bilan par joueur.
   const bilanDuels = {};
   joueurs.forEach((j) => { bilanDuels[j.id] = { gagnes: 0, perdus: 0, nuls: 0, enCours: 0 }; });
+  const faceAFace = {};
   duels.forEach((d) => {
     const pari = parisParId[d.pari];
     if (!pari) return;
@@ -1140,6 +1141,29 @@ function classementComplet(joueurs, guildes, paris, pronos, duels, regles, histo
       else if (issue.gagnant === id) bilanDuels[id].gagnes++;
       else bilanDuels[id].perdus++;
     });
+    // Face-à-face, sur les duels terminés seulement (un duel en cours n'est connu que de ses deux joueurs).
+    if (issue.statut === "en_cours") return;
+    [[d.lanceur, d.adversaire], [d.adversaire, d.lanceur]].forEach((x) => {
+      const moi = x[0];
+      const lui = x[1];
+      if (!bilanDuels[moi] || !bilanDuels[lui]) return;
+      const f = (faceAFace[moi] = faceAFace[moi] || {});
+      const c = (f[lui] = f[lui] || { duels: 0, gagnes: 0, perdus: 0, nuls: 0 });
+      c.duels++;
+      if (issue.statut === "nul") c.nuls++;
+      else if (issue.gagnant === moi) c.gagnes++;
+      else c.perdus++;
+    });
+  });
+  // Rivalité principale : l'adversaire le plus affronté (duels terminés), puis celui contre qui le bilan est le plus serré.
+  Object.keys(faceAFace).forEach((moi) => {
+    let rival = null;
+    Object.keys(faceAFace[moi]).forEach((lui) => {
+      const c = faceAFace[moi][lui];
+      const ecart = Math.abs(c.gagnes - c.perdus);
+      if (!rival || c.duels > rival.duels || (c.duels === rival.duels && ecart < Math.abs(rival.gagnes - rival.perdus))) rival = Object.assign({ id: lui }, c);
+    });
+    if (rival) bilanDuels[moi].rival = rival;
   });
 
   const trophees = calculerTrophees(joueurs, listeJoueurs, paris, parisParId, pronos, bilanDuels, maintenant, historique || []);

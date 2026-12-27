@@ -424,7 +424,7 @@ Saisis le résultat du 2nd tour des deux finalistes (total 100 %), le vote blanc
 | Top | Par nom : bonne place 30, mal placé 10, plus pour un score donné 20 moins 10 par point d'écart. Valeurs réglables dans le pari |
 | Mon vote | Sans points |
 
-Le coefficient du pari multiplie le total. Duels : on ne défie qu'un joueur qui a déjà parié sur ce pari. Le vainqueur gagne des points de bonus et le perdant peut en perdre, selon la carte **Duels** de l'onglet **Paris** (20 et 0 par défaut). Ce réglage s'applique à tous les duels, y compris ceux déjà joués : le classement change tout de suite. Un duel à égalité ne rapporte rien ; un duel où l'un des deux n'a pas parié est annulé.
+Le coefficient du pari multiplie le total. Duels : on ne défie qu'un joueur qui a déjà parié sur ce pari. Côté joueurs, l'accueil montre un bandeau « On t'a défié en duel » tant que le défi n'a pas été vu (il disparaît à l'ouverture du pari ou avec « C'est noté », mémorisé dans le navigateur), et un bloc « Tes duels » (en cours, trois derniers résultats, bilan) ; la liste des paris indique « ⚔️ N duels » ou « duel possible » ; le classement a un onglet **Duels** (gagnés, perdus, nuls, en cours, rivalité principale sur les duels terminés). Le vainqueur gagne des points de bonus et le perdant peut en perdre, selon la carte **Duels** de l'onglet **Paris** (20 et 0 par défaut). Ce réglage s'applique à tous les duels, y compris ceux déjà joués : le classement change tout de suite. Un duel à égalité ne rapporte rien ; un duel où l'un des deux n'a pas parié est annulé.
 
 ### Les grades de la carrière
 
@@ -472,7 +472,7 @@ Deux sortes d'emails partent aux joueurs, depuis le serveur d'envoi réglé dans
 | Email | Quand | Contenu |
 |---|---|---|
 | Annonce des nouveaux paris | À la première publication d'un pari, si la case « Prévenir les joueurs par email » est cochée (elle l'est par défaut) | Titre, description, date d'ouverture si elle est à venir, date de clôture (« Clôture à l'événement, au plus tard le … » pour les paris à l'événement), lien vers le pari. Les paris publiés dans les 10 minutes sont dans le même email |
-| Récapitulatif | Chaque dimanche à 18 h, heure de Paris | Les paris ouverts où il manque une réponse au joueur : pas encore parié, ou un nom ajouté au pari depuis sa réponse. « Mon vote » n'y figure pas. Un joueur à qui il ne manque rien ne reçoit rien |
+| Récapitulatif | Chaque dimanche à 18 h, heure de Paris | Les paris ouverts où il manque une réponse au joueur : pas encore parié, ou un nom ajouté au pari depuis sa réponse. « Mon vote » n'y figure pas. Les nouvelles de ses duels des 7 derniers jours : défis reçus, résultats. Un joueur sans pari en attente ni nouvelle de duel ne reçoit rien |
 
 - La case n'apparaît que sur un pari jamais publié. Republier ou corriger un pari publié n'envoie rien.
 - Le contenu est calculé au moment de l'envoi : un pari clos, supprimé ou déjà joué entre-temps n'y figure plus, et un email qui n'a plus rien à dire est annulé.
